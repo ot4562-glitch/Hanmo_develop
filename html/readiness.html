@@ -3,6 +3,7 @@
 <head>
   <script src="../js/pc-only.js"></script>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
   <meta name="description" content="한모 비공식 PC 브라우저 준비도 · 네트워크 지연 및 다운로드 처리량 진단">
   <title>한모 | PC 진단</title>
   <link rel="icon" href="../img/favicon.png" type="image/png">
@@ -15,7 +16,7 @@
   <script src="../js/student-profile-bar.js" defer></script>
   <script type="module" src="../js/readiness.mjs"></script>
 </head>
-<body class="hanmo-ui hanmo-refined hanmo-lab hanmo-readiness">
+<body class="hanmo-ui hanmo-refined hanmo-lab hanmo-readiness hanmo-fixed-frame">
   <a class="hanmo-skip" href="#main">본문으로 이동</a>
   <header class="hanmo-topbar">
   <a class="hanmo-brand" href="../index.html" aria-label="한모 홈으로 이동"><img src="../img/hanmo_white.svg" width="29" height="24" alt="">한모</a>
@@ -31,7 +32,7 @@
 </header>
   <main id="main" class="hanmo-main lab-layout" tabindex="-1">
     <div class="hanmo-schoolmark" aria-label="PC 진단 화면">
-      <div class="hanmo-title-line"><span class="hanmo-title-help"><button class="hanmo-title-help-button" type="button" aria-label="PC 진단 기능 안내" aria-describedby="readiness-page-help">i</button><span class="hanmo-title-help-tip" id="readiness-page-help" role="tooltip">브라우저 화면·처리 지연과 한모 연결 상태를 측정해요.</span></span><h1>한모 | PC 진단</h1></div>
+      <div class="hanmo-title-line"><span class="hanmo-title-help"><button class="hanmo-title-help-button" type="button" aria-label="PC 진단 기능 안내" aria-describedby="readiness-page-help">i</button><span class="hanmo-title-help-tip" id="readiness-page-help" role="tooltip">브라우저 화면·처리 지연과 한모 연결 상태를 측정해요.</span></span><h1>PC 진단</h1></div>
       <div class="hanmo-title-divider" aria-hidden="true"><hr><span><img src="../img/hanmo_white.svg" alt=""></span><hr></div>
     </div>
     <section class="lab-panel" id="readiness-input" aria-labelledby="readiness-heading">

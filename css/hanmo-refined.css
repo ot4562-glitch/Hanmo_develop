@@ -453,3 +453,28 @@ body.hanmo-home.hanmo-refined .buttonContainer{justify-content:center}
  body.hanmo-refined.hanmo-academic-unified #academic-notice-panel>:not(#notice-list){flex-shrink:0}
  body.hanmo-refined :is(#notice-list,#catalog-results){flex:0 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;align-content:start}
 }
+
+/* 상단 메뉴와 하단 안내는 창 크기와 무관하게 고정하고 가운데 본문만 스크롤합니다(모드 선택 화면과 같은 방식). */
+html:has(body.hanmo-fixed-frame.hanmo-refined){height:100%;overflow:hidden}
+body.hanmo-fixed-frame.hanmo-refined{
+  box-sizing:border-box;display:flex;flex-direction:column;
+  height:100vh;height:100dvh;min-height:0;max-height:100dvh;margin:0;overflow:hidden;
+}
+body.hanmo-fixed-frame.hanmo-refined>:is(.hanmo-topbar,.hanmo-policy-footer){flex:0 0 auto}
+body.hanmo-fixed-frame.hanmo-refined>main{
+  flex:1 1 auto!important;height:auto!important;min-height:0!important;max-height:none!important;
+  overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain;
+  /* 원작 스크롤바 숨김 규칙 대신 표준 스크롤바를 어두운 화면 색으로 그립니다. */
+  scrollbar-color:#5f7a8c #061521;
+}
+/* 가운데 폭이 제한된 화면도 본문은 창 전체 폭으로 넓혀 스크롤바가 창 오른쪽 끝에 붙게 하고, 내용은 기존처럼 최대 1120px로 가운데 둡니다. */
+body.hanmo-fixed-frame.hanmo-ui.hanmo-refined>main.hanmo-main{
+  --frame-pad:32px;width:100%!important;max-width:none!important;margin:0!important;
+  padding-left:max(var(--frame-pad),calc((100% - 1120px) / 2))!important;
+  padding-right:max(var(--frame-pad),calc((100% - 1120px) / 2))!important;
+}
+@media(max-width:960px){body.hanmo-fixed-frame.hanmo-ui.hanmo-refined:not(.hanmo-lab)>main.hanmo-main{--frame-pad:24px}}
+@media(max-width:900px){body.hanmo-fixed-frame.hanmo-ui.hanmo-refined>main.hanmo-main{--frame-pad:24px}}
+@media(max-width:700px){body.hanmo-fixed-frame.hanmo-ui.hanmo-refined>main.hanmo-main{--frame-pad:16px}}
+/* 좁은 창에서는 NOTICE 문구가 두 줄로 넘어가 순환 상자에서 잘리므로 NOTICE 줄을 숨깁니다(520px부터 깨짐, 글꼴·배율 여유 포함). */
+@media(max-width:600px){body.hanmo-home.hanmo-refined .notice{display:none}}
