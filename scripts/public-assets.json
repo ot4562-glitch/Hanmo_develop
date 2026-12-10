@@ -44,6 +44,7 @@
   "js/academic-data-source.js",
   "js/academic-unified.js",
   "js/capacity-settings.js",
+  "js/copy-email.js",
   "js/gnb.js",
   "js/hanmo-policy-footer.js",
   "js/hanmoSys.js",

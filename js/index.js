@@ -7,8 +7,10 @@ const title=document.getElementsByClassName('title')[0];
 const nowTime=new Date();
 
 // 원본 Hanmo의 NOTICE 문구와 5초 간격 세로 순환을 복원합니다.
+// 링크가 있는 공지는 href를 넣고, 아직 링크가 없으면 href를 비워 글자만 표시합니다.
 const notices=[
-  {text:'한모 업데이트 내용은 여기를 눌러 확인해주세요.',href:'https://everytime.kr/374012/v/415946307'},
+  {text:'LG Sciencepark <나는 너의 미래> AI 특집에 개발자가 출연했어요.',href:'https://youtu.be/hfAykAlVl8M'},
+  {text:'한모 업데이트 내용은 여기를 눌러 확인해주세요.',href:'https://everytime.kr/374012/v/423013914'},
   {text:'1년간 4만 명의 학우가 사용한 한모 (2025)'}
 ];
 const noticeItems=notices.map(notice=>{
@@ -16,6 +18,9 @@ const noticeItems=notices.map(notice=>{
   if(notice.href){
     const link=document.createElement('a');
     link.href=notice.href;
+    // 공지 링크는 모두 외부 페이지라 한모 화면을 유지하도록 새 탭으로 연다.
+    link.target='_blank';
+    link.rel='noopener noreferrer';
     link.textContent=notice.text;
     li.append(link);
   }else{
@@ -25,8 +30,10 @@ const noticeItems=notices.map(notice=>{
 });
 $NOTICELIST.replaceChildren(...noticeItems);
 let noticeIndex=0;
+// 공지 한 칸의 높이(77px)만큼 올려 다음 공지를 보여 주므로 공지 개수와 상관없이 동작합니다.
+const NOTICE_STEP_PX=77;
 function showNotice(index){
-  $NOTICELIST.style.bottom=index===0?'0px':'77px';
+  $NOTICELIST.style.bottom=(index*NOTICE_STEP_PX)+'px';
 }
 showNotice(noticeIndex);
 if(noticeItems.length>1){
