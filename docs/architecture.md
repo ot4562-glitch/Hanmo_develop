@@ -17,7 +17,9 @@ Node.js 22에서 `npm ci`, `npm run build`, `npm run serve`를 실행합니다. 
 
 ## 개발 범위
 
-신규 구현은 학사 정보(`html/academic-timeline.html`)와 강의 검색(`html/catalog.html`)에 한정합니다. [개발 범위](academic-development.md)에 선별 복원한 검색·개설 집계·자료 수집 차단 모듈과 남은 연결 작업을 정리합니다. 기존 모의수강신청과 PC 도구는 운영 한모와 동일한 사용 경험을 유지합니다.
+신규 기능 개발은 학사 정보(`html/academic-timeline.html`)와 강의 검색(`html/catalog.html`) 두 페이지에 한정하고, 이 두 페이지를 우선합니다. [학사 개발 범위](academic-development.md)에 선별 복원한 모듈과 남은 작업을 정리합니다.
+
+기존 모의수강신청과 PC 도구는 운영 한모의 기본 사용 흐름을 유지합니다. 오류 수정, 안정화, 접근성·사용성 개선은 범위와 검증 기준을 명시한 별도 이슈로 진행할 수 있습니다. 보관한 기능·연구·테스트 체계의 복원은 별도 결정 사항입니다.
 
 ## 자료 이용
 
