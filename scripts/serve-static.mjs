@@ -3,7 +3,7 @@
 import {createServer} from 'node:http';
 import {open,readFile} from 'node:fs/promises';
 import {resolve,relative,isAbsolute,sep,extname} from 'node:path';
-import {assertPreviewData} from './preview-data.mjs';
+import {assertDisabledPreviewConfig,assertPreviewData,assertSyntheticNetworkProbe} from './preview-data.mjs';
 import {assertStagedAssets,readPublicAssets} from './student-boundary.mjs';
 
 const project=resolve(import.meta.dirname,'..');
@@ -42,7 +42,11 @@ createServer(async(request,response)=>{
   try{
     if(!allowedPaths.has(asset))throw new Error('Unlisted asset');
     let body;
-    if(request.method==='HEAD'){
+    if(asset==='data/academic-source-config.json'||asset==='data/network-probe.txt'){
+      body=await readFile(file);
+      const validate=asset==='data/academic-source-config.json'?assertDisabledPreviewConfig:assertSyntheticNetworkProbe;
+      validate(body.toString('utf8'));
+    }else if(request.method==='HEAD'){
       const handle=await open(file);
       try{
         if(!(await handle.stat()).isFile())throw new Error('Not a file');
@@ -51,7 +55,7 @@ createServer(async(request,response)=>{
       }
     }else body=await readFile(file);
     response.writeHead(200,{'content-type':mime[extname(file)]||'application/octet-stream','cache-control':'no-store'});
-    response.end(body);
+    response.end(request.method==='HEAD'?undefined:body);
   }catch{
     response.writeHead(404,{'content-type':'text/plain; charset=utf-8'});response.end('Not found');
   }
