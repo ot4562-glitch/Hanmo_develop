@@ -25,6 +25,21 @@ CREATE TABLE hanmo_private.source_revisions (
   UNIQUE (source_id, content_sha256)
 );
 
+-- 기존 스냅샷과 검수가 참조하는 출처 근거는 새 ID로만 교체합니다.
+CREATE FUNCTION hanmo_private.reject_source_identity_change()
+RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog AS $$
+BEGIN
+  RAISE EXCEPTION 'Source identity is immutable; register a new source or revision';
+END $$;
+CREATE TRIGGER hanmo_source_url_immutable
+  BEFORE UPDATE OF source_url ON hanmo_private.data_sources
+  FOR EACH ROW WHEN (OLD.source_url IS DISTINCT FROM NEW.source_url)
+  EXECUTE FUNCTION hanmo_private.reject_source_identity_change();
+CREATE TRIGGER hanmo_source_revision_immutable
+  BEFORE UPDATE ON hanmo_private.source_revisions
+  FOR EACH ROW WHEN (OLD.* IS DISTINCT FROM NEW.*)
+  EXECUTE FUNCTION hanmo_private.reject_source_identity_change();
+
 CREATE TABLE hanmo_private.courses (
   course_id text PRIMARY KEY,
   course_code text NOT NULL,

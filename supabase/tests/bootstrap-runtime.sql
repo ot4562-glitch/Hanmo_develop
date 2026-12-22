@@ -48,6 +48,32 @@ INSERT INTO hanmo_private.review_approvals
 SELECT snapshot_id,'ci-reviewer','ci-approver',manifest_sha256,'APPROVED'
 FROM hanmo_private.data_snapshots;
 
+-- 스냅샷 링크를 유지한 채 출처의 식별 근거를 교체할 수 없어야 합니다.
+DO $check$
+BEGIN
+  BEGIN
+    UPDATE hanmo_private.source_revisions SET source_id='ci-source-b'
+    WHERE source_revision_id='ci-rev-a';
+    RAISE EXCEPTION 'TEST FAILURE: reviewed revision moved to another source';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM NOT LIKE '%Source identity is immutable%' THEN RAISE; END IF;
+  END;
+  BEGIN
+    UPDATE hanmo_private.source_revisions SET content_sha256=repeat('f',64)
+    WHERE source_revision_id='ci-rev-a';
+    RAISE EXCEPTION 'TEST FAILURE: reviewed revision contents changed';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM NOT LIKE '%Source identity is immutable%' THEN RAISE; END IF;
+  END;
+  BEGIN
+    UPDATE hanmo_private.data_sources SET source_url='https://example.org/replaced'
+    WHERE source_id='ci-source-a';
+    RAISE EXCEPTION 'TEST FAILURE: reviewed source URL changed';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM NOT LIKE '%Source identity is immutable%' THEN RAISE; END IF;
+  END;
+END $check$;
+
 -- DRAFT 상태에서도 최초 검수/승인 기록이 생긴 뒤에는 출처를 바꿀 수 없습니다.
 DO $check$
 BEGIN
