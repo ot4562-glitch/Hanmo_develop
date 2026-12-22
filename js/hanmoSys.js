@@ -35,9 +35,10 @@ function routeHanmoIncident(){
   }catch(_error){return;}
   if(!session||!entry)return;
   const elapsed=Date.now()-entry.at;
-  if(entry.version!==HANMO_404_TRANSITION_VERSION||entry.mode!==1||
+  // 가상 404는 BASIC(1)·SELECT(3)에서만, 준비한 회차와 같은 모드일 때만 띄웁니다.
+  if(entry.version!==HANMO_404_TRANSITION_VERSION||(entry.mode!==1&&entry.mode!==3)||
     !Number.isFinite(elapsed)||elapsed<0||elapsed>HANMO_404_TRANSITION_TTL_MS||
-    localStorage.getItem('practiceSetter')!=='1'){
+    localStorage.getItem('practiceSetter')!==String(entry.mode)){
     try{session.removeItem(HANMO_404_TRANSITION_KEY);}catch(_error){}
     return;
   }
@@ -56,6 +57,8 @@ function routeHanmoIncident(){
       session.setItem(HANMO_404_TRANSITION_KEY,JSON.stringify({
         ...entry,phase:'error',errorAt:Date.now()
       }));
+      // 결과 보고서가 이번 회차에 가상 404가 실제로 발생했는지 표시할 수 있게 남긴다.
+      session.setItem('hanmo.synthetic404.occurred.v1','yes');
       location.assign('./incident-404.html');
       return true;
     }catch(_error){
@@ -73,6 +76,9 @@ function startHanmoEntryWaiting(){
   const mode=localStorage.getItem('practiceSetter');
   if(mode!=='1'&&mode!=='3')return;
   if(localStorage.getItem('waitingEntryValue')!=='yes')return;
+  // 접속 대기도 selectZone.js와 같은 확률(기본 80%)로만 띄운다.
+  const chance=typeof WAITING_CHANCE==='number'?WAITING_CHANCE:0.8;
+  if(Math.random()>=chance)return;
   // selectZone.js가 이미 로드한 대기창만 재사용하며 원본 신청 함수는 변경하지 않습니다.
   if(typeof waitingFunc!=='function'||typeof document.querySelector!=='function')return;
 

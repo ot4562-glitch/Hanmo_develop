@@ -49,18 +49,17 @@ function goPractice(mode){
 function getSettingValue(){
   const preselected=Number(psugangInput.value);
   const requested=Number(vsugangInput.value);
-  const courseWaiting=document.querySelector('input[name="waitingCourseYN"]:checked')?.value;
-  const entryWaiting=document.querySelector('input[name="waitingEntryYN"]:checked')?.value;
-  if(!validSetting(preselected,requested,courseWaiting)||
-    (entryWaiting!=='yes'&&entryWaiting!=='no')){
+  // 대기조건은 하나로 통합해 강의 신청·페이지 접속 대기열에 같은 값을 쓴다.
+  const waiting=document.querySelector('input[name="waitingYN"]:checked')?.value;
+  if(!validSetting(preselected,requested,waiting)){
     alert('설정 값을 다시 확인해주세요.');
     return;
   }
   localStorage.setItem('psubjectValue',preselected);
   localStorage.setItem('subjectValue',requested);
-  // 기존 waitingValue는 강의 신청 대기열 전용으로 유지한다.
-  localStorage.setItem('waitingValue',courseWaiting);
-  localStorage.setItem('waitingEntryValue',entryWaiting);
+  // 기존 저장 키(강의 신청 waitingValue, 페이지 접속 waitingEntryValue)는 그대로 두고 같은 값을 저장한다.
+  localStorage.setItem('waitingValue',waiting);
+  localStorage.setItem('waitingEntryValue',waiting);
   notifySettingPanel('hanmo-settings-saved');
   settingSection.style.display='none';
   setValue();
@@ -70,15 +69,11 @@ function openSettingPanel(){
   settingSection.style.display='flex';
   psugangInput.value=localStorage.getItem('psubjectValue')??'';
   vsugangInput.value=localStorage.getItem('subjectValue')??'';
-  // 저장된 사용자 선택을 복원하며, 최초 방문은 HTML의 기본값(예/아니오)을 사용한다.
-  const storedCourse=localStorage.getItem('waitingValue');
-  const storedEntry=localStorage.getItem('waitingEntryValue');
-  if(storedCourse==='yes'||storedCourse==='no'){
-    const choice=document.querySelector('input[name="waitingCourseYN"][value="'+storedCourse+'"]');
-    if(choice)choice.checked=true;
-  }
-  if(storedEntry==='yes'||storedEntry==='no'){
-    const choice=document.querySelector('input[name="waitingEntryYN"][value="'+storedEntry+'"]');
+  // 저장된 사용자 선택을 복원하며, 최초 방문은 HTML의 기본값(모두 예)을 사용한다.
+  // 통합 전 두 값이 달랐다면 강의 신청 대기열 값을 기준으로 복원한다.
+  const storedWaiting=localStorage.getItem('waitingValue');
+  if(storedWaiting==='yes'||storedWaiting==='no'){
+    const choice=document.querySelector('input[name="waitingYN"][value="'+storedWaiting+'"]');
     if(choice)choice.checked=true;
   }
   notifySettingPanel('hanmo-settings-open');
@@ -89,3 +84,18 @@ function closeSettingPanel(){
 }
 
 setValue();
+
+/** 설정 창의 예/아니오 선택에 맞춰 각 옵션 아래 안내 문구를 바꾼다. 아니오 문구는 small의 data-desc-no에 둔다. */
+function syncSettingDescriptions(){
+  for(const desc of document.querySelectorAll('.settingPanel small[data-desc-no]')){
+    if(desc.dataset.descYes===undefined)desc.dataset.descYes=desc.textContent;
+    const yes=desc.closest('fieldset')?.querySelector('input[type="radio"][value="yes"]');
+    desc.textContent=yes&&!yes.checked?desc.dataset.descNo:desc.dataset.descYes;
+  }
+}
+// 돌발상황 스크립트가 창을 열 때 선택을 복원한 다음에 문구를 맞춘다.
+document.addEventListener('hanmo-settings-open',()=>setTimeout(syncSettingDescriptions,0));
+document.addEventListener('change',event=>{
+  if(event.target?.closest?.('.settingPanel fieldset'))syncSettingDescriptions();
+});
+syncSettingDescriptions();

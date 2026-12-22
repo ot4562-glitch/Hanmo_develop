@@ -5,6 +5,9 @@ const practiceValue=Number(localStorage.getItem('practiceSetter'));
 const preselectedCount=Number(localStorage.getItem('psubjectValue'));
 const targetCount=Number(localStorage.getItem('subjectValue'));
 const waitingValue=localStorage.getItem('waitingValue');
+// 대기열을 켜도 접속·검색·신청마다 80% 확률로만 대기열을 띄운다. hanmoSys.js의 접속 대기도 이 값을 쓴다.
+const WAITING_CHANCE=0.8;
+function shouldShowWaiting(){return waitingValue==='yes'&&Math.random()<WAITING_CHANCE;}
 
 const subjectTable=document.querySelector('.table');
 const registeredTable=document.getElementsByClassName('done')[0];
@@ -27,10 +30,26 @@ const closedCourses=new Set();
 const CAPACITY_KEY='hanmo.syntheticCapacity.active.v1';
 let capacityEnabled=false;
 try{
-  capacityEnabled=practiceValue===1&&sessionStorage.getItem(CAPACITY_KEY)==='yes';
+  capacityEnabled=(practiceValue===1||practiceValue===3)&&sessionStorage.getItem(CAPACITY_KEY)==='yes';
 }catch{/* 저장소가 차단된 브라우저는 기본 OFF로 안전하게 실행한다. */}
-const capacityFullCourseId=capacityEnabled&&Number.isSafeInteger(preselectedCount)&&preselectedCount>0
-  ?Math.floor(Math.random()*preselectedCount)+1:null;
+// 마감 과목 수는 1개 이상, 수강신청할 과목 개수 이하에서 무작위로 정하고 관심강좌 수를 넘지 않는다.
+function pickCapacityFullCourseIds(){
+  if(!capacityEnabled||!Number.isSafeInteger(preselectedCount)||preselectedCount<1)return [];
+  const maxFull=Math.min(preselectedCount,Number.isSafeInteger(targetCount)?targetCount:0);
+  if(maxFull<1)return [];
+  const fullCount=Math.floor(Math.random()*maxFull)+1;
+  const ids=Array.from({length:preselectedCount},(_,index)=>index+1);
+  for(let i=ids.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [ids[i],ids[j]]=[ids[j],ids[i]];
+  }
+  return ids.slice(0,fullCount);
+}
+const capacityFullCourseIds=pickCapacityFullCourseIds();
+// 결과 보고서가 이번 회차에 정원 마감이 실제로 발생했는지 표시할 수 있게 남긴다.
+if(capacityFullCourseIds.length>0){
+  try{sessionStorage.setItem('hanmo.syntheticCapacity.occurred.v1','yes');}catch{/* 저장 거부 시 보고서는 미발생으로 표시한다. */}
+}
 const syntheticNames=new Map();
 let courseMode='INTEREST';
 let count=0; // 현재 신청한 과목 수이며 삭제 시 감소한다.
@@ -175,6 +194,8 @@ function showWaiting(show){
 /** 각 가상 대기열은 닫기 버튼과 타이머를 독립적으로 소유하며 종료 처리는 중복 호출해도 안전하다. */
 function waitingFunc(){
   const triggerElement=document.activeElement;
+  // 결과 보고서가 이번 회차에 대기열이 실제로 떴는지 표시할 수 있게 남긴다.
+  try{sessionStorage.setItem('hanmo.waiting.occurred.v1','yes');}catch{/* 저장 거부 시 보고서는 미발생으로 표시한다. */}
   const durationMs=Math.floor(Math.random()*10000)+1000;
   const initialAhead=Math.floor(Math.random()*2000)+1;
   const started=Date.now();
@@ -222,8 +243,9 @@ function waitingFunc(){
 /** HTML 검색 버튼이 호출하는 기존 인라인 진입점을 유지한다. */
 async function pyoDisplay(){
   if(!validateCourseFilter())return;
-  if(waitingValue==='yes'&&!await waitingFunc())return;
-  if(waitingValue!=='yes')showWaiting(false);
+  const wait=shouldShowWaiting();
+  if(wait&&!await waitingFunc())return;
+  if(!wait)showWaiting(false);
   renderCourseMode();
   subjectTable.style.display='table';
   const hint=document.getElementById?.('course-search-prompt');
@@ -289,7 +311,7 @@ function registerClick(courseId){
   if(!confirm('모의수강신청 과목'+courseId+'을 수강신청 하시겠습니까?'))return;
 
   processingRegistrations.add(courseId);
-  if(waitingValue==='yes'){
+  if(shouldShowWaiting()){
     waitingFunc().then(completed=>{
       processingRegistrations.delete(courseId);
       if(completed)saveSugang(courseId);
@@ -332,5 +354,5 @@ function deleteDone(position){
 
 practiceMode.innerText=practiceValue===1?'연습 모드: BASIC MODE':'연습 모드: SELECT MODE';
 renderPracticeCourses();
-if(capacityFullCourseId!==null)markCourseFull(capacityFullCourseId);
+capacityFullCourseIds.forEach(markCourseFull);
 bindCourseModes();

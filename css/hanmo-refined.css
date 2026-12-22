@@ -246,6 +246,10 @@ body.hanmo-home.hanmo-refined .mainNotice {
 body.hanmo-home.hanmo-refined .mainNotice p { font-size: 15px; line-height: 1.75; }
 body.hanmo-home.hanmo-refined .mainNotice p:last-child { font-size: 13px; color: var(--hm-readable); }
 body.hanmo-home.hanmo-refined .mainNotice hr { margin: 12px 0; background: var(--hm-line); }
+body.hanmo-home.hanmo-refined .mainNotice a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+/* 메일 주소 복사 알림은 누른 링크 바로 위에 잠깐 떴다가 사라집니다. 위치는 JS가 정합니다. */
+.hanmo-toast { position: fixed; left: 50%; top: 50%; z-index: 1000; transform: translate(-50%, calc(-100% + 4px)); white-space: nowrap; padding: 10px 16px; border: 1px solid var(--hm-line); border-radius: var(--hm-radius-sm); background: #0d2637; color: #f5f7fa; font-size: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
+.hanmo-toast.is-visible { opacity: 1; transform: translate(-50%, -100%); }
 body.hanmo-home.hanmo-refined .thisTime::before,
 body.hanmo-home.hanmo-refined .thisTime::after { content: none; }
 .hanmo-refined .button {
@@ -287,24 +291,51 @@ body.hanmo-policy-legacy.hanmo-refined main > .f-dirt-down { width: min(1056px, 
 body.hanmo-policy-legacy.hanmo-refined .titleContainer { top: 0; }
 body.hanmo-policy-legacy.hanmo-refined .titleContainer h1 { font-size: 28px; }
 body.hanmo-policy-legacy.hanmo-refined .container { width: 100%; margin-top: 16px; }
-body.hanmo-developer.hanmo-refined .container { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 24px 40px; }
+body.hanmo-developer.hanmo-refined .container { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 24px 40px; }
 body.hanmo-developer.hanmo-refined .container > .info { width: 100%; margin: 0; padding: 16px 0; }
 body.hanmo-developer.hanmo-refined .info.blueBox + .info.blueBox { border-top: 0; }
 body.hanmo-developer.hanmo-refined .info > h2 { font-size: 20px; margin: 0; }
 body.hanmo-developer.hanmo-refined .info > hr { width: 100%; background: var(--hm-line); margin: 16px 0; }
-.hanmo-refined .developer-bio h3 { margin: 0 0 6px; font-size: 20px; }
+body.hanmo-developer.hanmo-refined .container > .info { line-height: 1.4; } /* developer.css의 고정 줄 높이(30px)가 작은 글자 위아래에 빈 공간을 만들어 이름·전공 간격이 넓어 보이지 않게 합니다. */
+.hanmo-refined .developer-bio h3 { margin: 0 0 9px; font-size: 20px; }
 .hanmo-refined .developer-bio p { margin: 0; font-size: 13px; color: var(--hm-readable); }
-/* 원개발자 문의 이메일은 소속 아래에 같은 크기로 두고 링크임을 밑줄로 구별합니다. */
-.hanmo-refined .developer-bio .developer-email { margin-top: -2px; }
-.hanmo-refined .developer-bio .developer-email a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+/* 원개발자 CV 링크는 소속 아래에 작은 테두리 버튼으로 둡니다. */
+.hanmo-refined .developer-bio .developer-cv { display: inline-flex; align-items: center; margin-top: 10px; padding: 6px 14px; border: 1px solid var(--hm-line); border-radius: var(--hm-radius-sm); color: #fff; font-size: 13px; font-weight: 600; letter-spacing: .02em; text-decoration: none; transition: background-color .15s, border-color .15s; }
+.hanmo-refined .developer-bio .developer-cv:hover { background: rgba(255,255,255,.08); border-color: var(--hm-readable); }
+.hanmo-refined .developer-bio .developer-cv:focus-visible { outline: 2px solid var(--hm-readable); outline-offset: 2px; }
+/* 테두리만 있는 보조 버튼은 Read CV와 같은 hover(옅은 흰 배경 + 밝은 테두리)를 씁니다. */
+body.hanmo-home.hanmo-refined .button.anotherB,
+body.hanmo-refined .hanmo-btn.secondary,
+body.hanmo-refined.hanmo-lab .lab-button:not(.primary) { transition: background-color .15s, border-color .15s; }
+body.hanmo-home.hanmo-refined .button.anotherB:hover,
+body.hanmo-ui.hanmo-refined .hanmo-btn.secondary:hover:not(:disabled),
+body.hanmo-refined.hanmo-lab .lab-button:not(.primary):hover:not(:disabled) { background: rgba(255,255,255,.08); border-color: var(--hm-readable); }
+/* 색이 채워진 버튼(수강신청 연습하기·메인으로·이어서 연습하기)은 제 배경색을 지키도록 같은 흰빛을 위에 덧입히고 테두리를 밝힙니다. */
+body.hanmo-home.hanmo-refined .button.display,
+body.hanmo-developer.hanmo-refined .container > .button,
+body.hanmo-result.hanmo-refined .box.button { border-color: transparent; transition: background-color .15s, border-color .15s; }
+body.hanmo-home.hanmo-refined .button.display:hover,
+body.hanmo-result.hanmo-refined .box.button:hover { background-image: linear-gradient(rgba(255,255,255,.08), rgba(255,255,255,.08)); border-color: rgba(255,255,255,.7); opacity: 1; }
+/* 밝은 회색 '메인으로' 버튼은 흰빛 대신 옅은 검은빛을 덧입히고 테두리를 어둡게 합니다. */
+body.hanmo-developer.hanmo-refined .container > .button:hover { background-image: linear-gradient(rgba(0,0,0,.08), rgba(0,0,0,.08)); border-color: rgba(0,0,0,.45); opacity: 1; }
 /* 원개발자 사진은 끌어서 저장하거나 길게 눌러 선택하지 않도록 합니다. 우클릭은 HTML에서 막습니다. */
 .hanmo-refined .developer-photo { -webkit-user-drag: none; user-select: none; -webkit-touch-callout: none; }
 body.hanmo-developer.hanmo-refined .card { justify-content: flex-start; width: 100%; }
 body.hanmo-developer.hanmo-refined .hanmo-contributor-list { width: 100%; }
+body.hanmo-developer.hanmo-refined .hanmo-contributor-list li { gap: 9px; padding-block: 16px; } /* 이름과 전공 사이는 Lead Developer와 같은 9px로 두고, 행마다 위아래 여백을 넉넉히 줍니다. */
+body.hanmo-developer.hanmo-refined .hanmo-contributor-list li:first-child { padding-top: 0; } /* 제목 구분선의 아래 여백(16px)과 겹쳐 첫 행만 떠 보이지 않게 합니다. */
 body.hanmo-developer.hanmo-refined .container > .button { grid-column: 1 / -1; justify-self: center; width: 180px; margin: 0; }
 body.hanmo-policy-legacy.hanmo-refined .box { width: min(720px, 100%); border-radius: 0; background: transparent; border-top: 1px solid var(--hm-line); }
 body.hanmo-policy-legacy.hanmo-refined .box.time { height: auto; min-height: 180px; padding: 20px 0; }
 body.hanmo-policy-legacy.hanmo-refined .box p > span { font-size: 30px; font-variant-numeric: tabular-nums; }
+/* 결과 보고서의 대기열·돌발상황 발생 줄 아래를 띄워 소요 시간과 구분합니다. */
+body.hanmo-result.hanmo-refined .box.time .report-settings { margin-bottom: 12px; }
+/* 첫 줄(연습 모드) 위와 ※ 안내 문구 아래 여백을 같게 맞춥니다. 글자 크기마다 다른 기본 p 여백과 세로 가운데 정렬로 생기는 차이를 없앱니다. */
+body.hanmo-result.hanmo-refined .box.time { min-height: 0; justify-content: flex-start; padding-block: 24px; }
+body.hanmo-result.hanmo-refined .box.time > p:first-child { margin-top: 0; }
+body.hanmo-result.hanmo-refined .box.time > p:last-child { margin-bottom: 0; }
+/* ※ 안내 문구는 SELECT 소요 시간 줄과 12px 띄웁니다. */
+body.hanmo-result.hanmo-refined .box.time > .caption { margin-top: 12px; }
 body.hanmo-policy-legacy.hanmo-refined .caption { color: #bdceda; font-size: 13px; }
 body.hanmo-policy-legacy.hanmo-refined .box.button { width: 220px; background: #f4c76c; border-radius: 4px; }
 body.hanmo-pc-only-layout.hanmo-refined main { word-break: keep-all; overflow-wrap: break-word; }

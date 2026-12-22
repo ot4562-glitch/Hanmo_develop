@@ -10,7 +10,7 @@
     try{entry=JSON.parse(store?.getItem(KEY)||'null');}
     catch(_error){entry=null;}
     const age=(typeof host.Date?.now==='function'?host.Date.now():Date.now())-entry?.errorAt;
-    const valid=entry?.version===VERSION&&entry?.mode===1&&entry.phase==='error'&&
+    const valid=entry?.version===VERSION&&(entry?.mode===1||entry?.mode===3)&&entry.phase==='error'&&
       Number.isFinite(age)&&age>=0&&age<=RECOVERY_TTL_MS;
     const navigation=host.performance?.getEntriesByType?.('navigation')?.[0]?.type;
     const legacyReload=host.performance?.navigation?.type===1;

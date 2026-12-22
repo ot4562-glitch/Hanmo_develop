@@ -226,7 +226,8 @@ td {
   height: 26px;
 }
 
-tr:hover {
+/* 마우스를 올린 과목 행만 강조하고, 표 제목 행(th)은 색이 바뀌지 않게 칸(td)에만 칠한다. */
+tr:hover > td {
 	background-color: #faf6e2;
 }
 th {

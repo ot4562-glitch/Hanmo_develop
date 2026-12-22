@@ -49,7 +49,7 @@
 			<section class='settingSection'>
         <form class='settingPanel' onsubmit='getSettingValue(); return false;' aria-labelledby='setting-title'>
           <h2 id='setting-title' class='settingTitle'>연습 설정</h2>
-          <p class='settingDesc'>BASIC·SELECT 모드의 과목 수와 두 대기 조건, BASIC 돌발상황을 설정해요.</p>
+          <p class='settingDesc'>BASIC·SELECT 모드의 과목 수와 대기 조건, 돌발상황을 설정해요.</p>
           <label class='settingField'>
             <span class='settingLabel'>관심강좌에 담은 과목 개수</span>
             <input class='textbox psugangVal' type='number' min='1' max='15' step='1' inputmode='numeric' required>
@@ -60,38 +60,32 @@
           </label>
           <div class='waiting-setting-groups'>
             <strong class='waiting-setting-title'>대기조건</strong>
-            <fieldset class='waiting-setting-group'>
-              <legend>강의 신청에 적용할까요?</legend>
+            <fieldset class='waiting-setting-group' aria-describedby='waiting-description'>
+              <legend>접속 대기열을 적용할까요?</legend>
               <div class='segmented'>
-                <label><input type='radio' name='waitingCourseYN' value='yes' checked /><span>예</span></label>
-                <label><input type='radio' name='waitingCourseYN' value='no' /><span>아니오</span></label>
+                <label><input type='radio' name='waitingYN' value='yes' checked /><span>예</span></label>
+                <label><input type='radio' name='waitingYN' value='no' /><span>아니오</span></label>
               </div>
-            </fieldset>
-            <fieldset class='waiting-setting-group'>
-              <legend>수강신청 페이지 접속 시에 적용할까요?</legend>
-              <div class='segmented'>
-                <label><input type='radio' name='waitingEntryYN' value='yes' /><span>예</span></label>
-                <label><input type='radio' name='waitingEntryYN' value='no' checked /><span>아니오</span></label>
-              </div>
+              <small id='waiting-description' data-desc-no='수강신청 페이지에 들어갈 때와 강의를 검색·신청할 때 대기열이 표시되지 않아요.'>수강신청 페이지에 들어갈 때와 강의를 검색·신청할 때 80% 확률로 대기열이 표시돼요.</small>
             </fieldset>
           </div>
           <div class="waiting-setting-groups incident-option-group" role="group" aria-labelledby="incident-setting-title">
-            <strong class="waiting-setting-title" id="incident-setting-title">BASIC 돌발상황 <span class="setting-new-badge">(신규)</span></strong>
+            <strong class="waiting-setting-title" id="incident-setting-title">돌발상황</strong>
             <fieldset class="waiting-setting-group" aria-describedby="incident-reconnect-description">
               <legend id="incident-reconnect-label">가상 404·접속 끊김</legend>
               <div class="segmented">
-                <label><input type="radio" name="incident-RECONNECT" value="yes" data-scenario-toggle="RECONNECT"><span>예</span></label>
-                <label><input type="radio" name="incident-RECONNECT" value="no" data-scenario-off="RECONNECT" checked><span>아니오</span></label>
+                <label><input type="radio" name="incident-RECONNECT" value="yes" data-scenario-toggle="RECONNECT" checked><span>예</span></label>
+                <label><input type="radio" name="incident-RECONNECT" value="no" data-scenario-off="RECONNECT"><span>아니오</span></label>
               </div>
-              <small id="incident-reconnect-description">BASIC에서 수강신청 화면으로 이동할 때 1회 가상 404가 표시돼요.</small>
+              <small id="incident-reconnect-description" data-desc-no="가상 404가 표시되지 않아요.">수강신청 화면으로 이동할 때 20% 확률로 가상 404가 표시돼요.</small>
             </fieldset>
             <fieldset class="waiting-setting-group" aria-describedby="incident-capacity-description">
               <legend>정원 마감 · 대체 과목 찾기</legend>
               <div class="segmented">
-                <label><input type="radio" name="incident-CAPACITY" value="yes" data-capacity-toggle><span>예</span></label>
-                <label><input type="radio" name="incident-CAPACITY" value="no" data-capacity-off checked><span>아니오</span></label>
+                <label><input type="radio" name="incident-CAPACITY" value="yes" data-capacity-toggle checked><span>예</span></label>
+                <label><input type="radio" name="incident-CAPACITY" value="no" data-capacity-off><span>아니오</span></label>
               </div>
-              <small id="incident-capacity-description">BASIC에서 임의의 한 과목이 정원 마감돼요.</small>
+              <small id="incident-capacity-description" data-desc-no="정원 마감이 발생하지 않아요.">50% 확률로 임의의 과목이 정원 마감돼요. 마감 과목 수는 수강신청할 과목 개수 이하예요.</small>
             </fieldset>
           </div>
           <div class='settingActions'>

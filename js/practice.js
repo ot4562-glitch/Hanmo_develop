@@ -8,6 +8,12 @@ const timer=document.getElementsByClassName('timer')[0];
 localStorage.setItem('TIMEtime','0.000');
 localStorage.setItem('SELECTtime','0.000');
 localStorage.setItem('SELECTWaitTime','0.000');
+// 결과 보고서의 대기열·돌발상황 발생 기록도 새 연습마다 비운다.
+try{
+  sessionStorage.removeItem('hanmo.synthetic404.occurred.v1');
+  sessionStorage.removeItem('hanmo.syntheticCapacity.occurred.v1');
+  sessionStorage.removeItem('hanmo.waiting.occurred.v1');
+}catch{/* 저장소가 막히면 보고서는 미발생으로 표시한다. */}
 
 if(practiceValue===3){
   // SELECT 모드는 이 화면의 TIME 진입 대기 단계를 거치지 않는다.

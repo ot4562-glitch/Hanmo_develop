@@ -33,7 +33,7 @@ body.hanmo-vsugang .settingPanel{
 .settingPanel .textbox{height:37px;color:#f2f5f8;background:#0f2535;border:1px solid #66849c;border-radius:7px;padding:5px 10px}
 .settingPanel .settingButton{align-self:flex-end;margin-top:20px;min-height:44px;border:0;flex:none}
 
-/* 두 개의 접속 대기 옵션은 각각 독립적으로 선택할 수 있습니다. */
+/* 접속 대기 옵션은 하나로 통합해 강의 신청·페이지 접속에 함께 적용합니다. */
 .settingPanel .waiting-setting-groups{display:grid;gap:12px;list-style:none}
 .settingPanel .waiting-setting-title{color:#fff;font-weight:700}
 /* 새로 추가된 설정 묶음임을 제목 옆에 작고 옅은 글씨로 알립니다. */
@@ -75,7 +75,7 @@ body.hanmo-vsugang .settingPanel{
 }
 .settingPanel fieldset{min-width:0}
 .incident-option-group{margin:0}
-.incident-option-group .waiting-setting-group small{
+.settingPanel .waiting-setting-group small{
   display:block;flex:0 0 100%;margin-top:0;
   color:#bacbd7;font-size:12px;line-height:1.65
 }
@@ -214,6 +214,8 @@ body.hanmo-vsugang .grid > .setting > h2 { flex: 0 0 auto; }
  body.hanmo-vsugang .settingPanel>:is(.settingTitle,.settingDesc,.waiting-setting-groups,.settingActions){grid-column:1/-1}
  body.hanmo-vsugang .settingPanel .waiting-setting-groups{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
  body.hanmo-vsugang .settingPanel .waiting-setting-title{grid-column:1/-1}
+ /* 대기조건은 옵션이 하나뿐이라 반 칸 대신 가로 전체를 쓴다. */
+ body.hanmo-vsugang .settingPanel .waiting-setting-groups:not(.incident-option-group) .waiting-setting-group{grid-column:1/-1}
  body.hanmo-vsugang .settingPanel .waiting-setting-group{padding:8px 10px;gap:5px 10px}
  body.hanmo-vsugang .settingPanel .settingButton{margin-top:0}
  body.hanmo-vsugang .settingPanel .textbox{box-sizing:border-box;width:100%;min-width:0}

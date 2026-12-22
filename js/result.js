@@ -24,7 +24,28 @@ function readPracticeReport(){
   const waited=waiting==='yes'?readSavedSeconds('SELECTWaitTime'):0;
   const selectSeconds=Math.max(0,selected-waited).toFixed(3);
   const totalSeconds=(Math.round((Number(timeSeconds)+Number(selectSeconds))*1000)/1000).toFixed(3);
-  return {preselected,requested,waiting,timeSeconds,selectSeconds,totalSeconds};
+  return {mode,preselected,requested,waiting,timeSeconds,selectSeconds,totalSeconds,...readIncidentSettings()};
+}
+
+/** 대기열과 돌발상황(BASIC·SELECT)은 옵션을 켰는지가 아니라 이번 회차에 확률이 적용되어 실제로 발생했는지를 읽는다. */
+function readIncidentSettings(){
+  const read=key=>{try{return sessionStorage.getItem(key);}catch{return null;}};
+  return {
+    waitingOccurred:read('hanmo.waiting.occurred.v1')==='yes',
+    reconnect:read('hanmo.synthetic404.occurred.v1')==='yes',
+    capacity:read('hanmo.syntheticCapacity.occurred.v1')==='yes'
+  };
+}
+
+/** 결과 보고서에 이번 연습에서 대기열·돌발상황이 실제로 발생했는지 한 줄로 요약한다. */
+function settingSummary(value){
+  const yesNo=on=>on?'예':'아니오';
+  const parts=['접속 대기열 '+yesNo(value.waitingOccurred)];
+  if(value.mode===1||value.mode===3){
+    parts.push('가상 404 '+yesNo(value.reconnect));
+    parts.push('정원 마감 '+yesNo(value.capacity));
+  }
+  return parts.join(' · ');
 }
 
 /** @param {string} title @param {string} value @returns {HTMLParagraphElement} 외부 입력을 HTML로 해석하지 않는 결과 행 */
@@ -41,13 +62,17 @@ function reportLine(title,value){
 function timeCheck(){
   const value=readPracticeReport();
   const count=document.createElement('p');
-  count.textContent='연습한 과목 수 '+value.preselected+'개 중 '+value.requested
-    +'개 / 접속 대기 여부 '+value.waiting.toUpperCase();
+  const modeName={1:'BASIC',2:'TIME',3:'SELECT'}[value.mode]??'-';
+  count.textContent='연습 모드 '+modeName+' / 연습한 과목 수 '+value.preselected+'개 중 '+value.requested+'개';
+  const settings=document.createElement('p');
+  settings.className='report-settings';
+  settings.textContent=settingSummary(value);
   const caption=document.createElement('p');
   caption.className='caption';
   caption.textContent='※ 접속 대기 시간은 소요 시간에 포함하지 않아요.';
   $timeBox.prepend(
     count,
+    settings,
     reportLine('TIME 부분 소요 시간',value.timeSeconds+'초'),
     reportLine('SELECT 부분 소요 시간',(value.requested>0?value.selectSeconds:'0.000')+'초'),
     caption
