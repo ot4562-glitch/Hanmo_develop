@@ -2,9 +2,12 @@
 // 로컬 정적 서버이며 빌드된 dist만 제공한다.
 import {createServer} from 'node:http';
 import {open,readFile} from 'node:fs/promises';
-import {resolve,relative,isAbsolute,extname} from 'node:path';
+import {resolve,relative,isAbsolute,sep,extname} from 'node:path';
+import {assertPreviewData} from './preview-data.mjs';
+import {assertStagedAssets,readPublicAssets} from './student-boundary.mjs';
 
-const root=resolve(import.meta.dirname,'../dist');
+const project=resolve(import.meta.dirname,'..');
+const root=resolve(project,'dist');
 const port=Number(process.env.PORT||4173);
 const mime={
   '.html':'text/html; charset=utf-8',
@@ -19,17 +22,25 @@ const mime={
   '.xml':'application/xml; charset=utf-8',
   '.txt':'text/plain; charset=utf-8',
 };
+
+const publicAssets=await readPublicAssets(project);
+const allowedPaths=await assertStagedAssets(root,publicAssets);
+await assertPreviewData(root);
+
 createServer(async(request,response)=>{
   let file;
+  let asset;
   try{
     const pathname=new URL(request.url||'/','http://localhost').pathname;
     file=resolve(root,'.'+decodeURIComponent(pathname==='/'?'/index.html':pathname));
     const rel=relative(root,file);
-    if(rel.startsWith('..')||isAbsolute(rel))throw new Error('outside dist');
+    if(rel==='..'||rel.startsWith('..'+sep)||isAbsolute(rel))throw new Error('outside dist');
+    asset=rel.split(sep).join('/');
   }catch{
     response.writeHead(400);response.end('Invalid route');return;
   }
   try{
+    if(!allowedPaths.has(asset))throw new Error('Unlisted asset');
     let body;
     if(request.method==='HEAD'){
       const handle=await open(file);
