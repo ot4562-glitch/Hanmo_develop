@@ -21,15 +21,17 @@
 | 기능 | 상태 |
 |---|---|
 | 기존 공지·달력 및 강의검색 화면 | 구현됨, 자료 미연결 |
-| `js/academic/core/search/` | 이전 한국어 검색 알고리즘에서 메타데이터 검색 부분 복원, 화면 미연결 |
+| `js/academic/core/search/` | 메타데이터 검색에서 학교 `https` 원문 URL과 제목의 금지 표현을 검사. 화면 미연결. [#144](https://github.com/ot4562-glitch/Hanmo_develop/pull/144) |
 | `js/academic/core/forecast/offering-history.mjs` | 이전 개설 이력 집계 부분 복원, 화면 미연결 |
 | 출처 URL 구분·공지 제목 주제 분류·정규 JSON 해시 | 기존 순수 함수 복원, 실제 권리 승인이나 검수 증명은 아님 |
 | 수집 금지기간·실행 차단 | 기존 스크립트 복원, 실제 크롤러는 없음 |
-| 공개 데이터 계약·권리 및 정책판본·정정/철회·공개판 생성 | 미구현 |
+| 공개 데이터 계약·권리 및 정책판본·정정/철회·공개판 생성 | [#145](https://github.com/ot4562-glitch/Hanmo_develop/pull/145)에서 공개판 생성·검사 검토 중. 누락 행이 있는 판본 및 유효하지 않은 관측일의 배포 거부 보완 필요 |
 | 실제 수집 예산·전역 잠금·오류 당일 차단 | 미구현 |
 | 실제 데이터 연결·검색/달력/집계 UI 통합 | 미구현, 메뉴 및 자료 연결 OFF |
 
 기존 읽기 어댑터의 구형 교수명·FAQ·Supabase 연결 계약은 제거했습니다. 새 계약과 검수·철회 경계가 구현되기 전에는 활성 설정을 거부합니다. 복원한 내부 모듈은 공개 빌드 허용 목록에 추가하지 않았으며 실제 학교 데이터는 받지 않습니다.
+
+복원된 정적 산출물로 학사자료가 다시 노출되는 것을 막는 로컬 미리보기 변경은 [#146](https://github.com/ot4562-glitch/Hanmo_develop/pull/146)에서 검토 중입니다. 실제 Pages·CDN 캐시, 운영 DB·색인 철회 검증은 [#126](https://github.com/ot4562-glitch/Hanmo_develop/issues/126)에 남아 있습니다. [Supabase 설치 초안 #93](https://github.com/ot4562-glitch/Hanmo_develop/pull/93)은 격리 시험용이며 협업자 재검토와 운영 인수가 필요합니다.
 
 ## 4. 자료 수집·보존 경계
 
