@@ -19,14 +19,23 @@ import {canonicalJson,sha256Hex} from '../campus-assist/content-hash.js';
 /** @typedef {{schemaVersion:1,kind:MetadataKind,snapshotId:string,policyVersion:string,builtAt:string,observedFrom:string,observedTo:string,count:number,rows:Record<string,string>[],rowsSha256:string}} PublicSnapshot */
 
 const ID=/^[A-Za-z0-9_.:-]{1,120}$/;
-const ISO=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
+const ISO=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(?:Z|[+-](\d{2}):(\d{2}))$/;
 const SHA=/^[0-9a-f]{64}$/;
 const SNAPSHOT_KEYS=['schemaVersion','kind','snapshotId','policyVersion','builtAt','observedFrom','observedTo','count','rows','rowsSha256'];
 
-/** @param {unknown} value @param {string} name @returns {number} 밀리초 시각 */
+/** @param {number} y @param {number} m @returns {number} 그 달의 날 수 */
+const daysInMonth=(y,m)=>m===2?((y%4===0&&y%100!==0)||y%400===0?29:28):[4,6,9,11].includes(m)?30:31;
+/**
+ * 시간대가 붙은 ISO 시각을 밀리초로 바꿉니다. Date.parse는 2026-02-30을 3월로 넘겨 버리므로,
+ * 시간대를 적용하기 전에 입력 문자열의 달력일·시각·시간대 범위를 직접 확인합니다.
+ * @param {unknown} value @param {string} name @returns {number} 밀리초 시각
+ */
 function time(value,name){
-  const ms=typeof value==='string'&&ISO.test(value)?Date.parse(value):NaN;
-  if(!Number.isFinite(ms))throw new RangeError(name+' must be an ISO datetime with offset');
+  const m=typeof value==='string'?ISO.exec(value):null;
+  const [y,mo,d,h,mi,se,oh,om]=(m?m.slice(1):[]).map(x=>x===undefined?0:Number(x));
+  const valid=m&&mo>=1&&mo<=12&&d>=1&&d<=daysInMonth(y,mo)&&h<=23&&mi<=59&&se<=59&&oh<=23&&om<=59;
+  const ms=valid?Date.parse(/** @type {string} */(value)):NaN;
+  if(!Number.isFinite(ms))throw new RangeError(name+' must be a valid ISO datetime with offset');
   return ms;
 }
 /** @param {unknown} value @param {string} name */
@@ -83,7 +92,8 @@ function checkManifest(raw,asOfMs){
 /**
  * 공개판을 만듭니다. 매니페스트에 같은 해시로 등재되고 철회되지 않은 행만 포함합니다.
  * @param {{kind:MetadataKind,rows:unknown,manifest:unknown,asOf:string}} input
- * @returns {{status:'READY'|'PARTIAL',snapshot:PublicSnapshot,dispositions:{id:string,disposition:RowDisposition}[]}}
+ * PARTIAL이면 공개판(snapshot)을 null로 돌려줍니다. 누락·불일치가 있는 판본은 발행 후보로도 만들지 않습니다.
+ * @returns {{status:'READY'|'PARTIAL',snapshot:PublicSnapshot|null,dispositions:{id:string,disposition:RowDisposition}[]}}
  */
 export function buildPublicSnapshot(input){
   const kind=checkKind(input.kind);
@@ -115,13 +125,15 @@ export function buildPublicSnapshot(input){
     observedFrom:m.observedFrom,observedTo:m.observedTo,count:included.length,rows:included,
     rowsSha256:sha256Hex(canonicalJson(included))};
   const complete=dispositions.every(d=>d.disposition==='INCLUDED'||d.disposition==='WITHDRAWN');
-  return {status:complete?'READY':'PARTIAL',snapshot,dispositions};
+  return complete?{status:'READY',snapshot,dispositions}:{status:'PARTIAL',snapshot:null,dispositions};
 }
 
 /**
  * 배포 직전 공개판을 검사합니다. 위반이 있으면 내보내지 않도록 오류를 던집니다. 오류에는 위치·규칙만 남기고 값은 넣지 않습니다.
+ * 공개판 자체에는 완전성 정보가 없으므로, 발행 시점의 현재 매니페스트를 반드시 받아 직접 대조합니다.
+ * 매니페스트의 철회되지 않은 항목이 모두 같은 해시로 들어 있어야 하고, 그 밖의 행이 있으면 안 됩니다.
  * @param {unknown} raw 공개판 후보
- * @param {{asOf:string}} options 기준 시각
+ * @param {{asOf:string,manifest:unknown}} options 기준 시각과 현재 매니페스트
  * @returns {true}
  */
 export function assertPublicSnapshot(raw,options){
@@ -151,6 +163,24 @@ export function assertPublicSnapshot(raw,options){
     guard('order',()=>{for(let i=1;i<s.rows.length;i++)if(!(s.rows[i-1].id<s.rows[i].id))throw new RangeError('rows must be sorted by id');});
     if(s.rowsSha256!==sha256Hex(canonicalJson(s.rows)))problems.push('ROWS_SHA256_MISMATCH');
   }
+  guard('manifest',()=>{
+    const m=checkManifest(options?.manifest,time(options?.asOf,'asOf'));
+    for(const k of /** @type {const} */(['snapshotId','policyVersion','builtAt','observedFrom','observedTo']))
+      if(s[k]!==m[k])throw new RangeError(k+' differs from manifest');
+    if(!Array.isArray(s.rows))return;
+    const withdrawn=new Set(m.withdrawn);
+    const expected=new Map(m.entries.filter(e=>!withdrawn.has(e.id)).map(e=>[e.id,e.sha256]));
+    const actual=new Map(s.rows.map(/** @param {Record<string,string>} r */r=>[r?.id,r]));
+    let missing=0,extra=0,mismatch=0;
+    for(const [rid,hash] of expected){
+      const row=actual.get(rid);
+      if(!row)missing++;
+      else if(metadataRowSha256(row)!==hash)mismatch++;
+    }
+    for(const rid of actual.keys())if(!expected.has(rid))extra++;
+    if(missing||extra||mismatch)
+      throw new RangeError('INCOMPLETE missing='+missing+' extra='+extra+' hashMismatch='+mismatch);
+  });
   if(problems.length)throw new RangeError('Public snapshot rejected: '+problems.join('; '));
   return true;
 }
