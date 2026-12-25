@@ -2,6 +2,7 @@
 // 실제 학교 자료 연결·검수·개인별 학사 판단은 하지 않습니다.
 import {normalizeSearchText} from './search-text.mjs';
 import {rankMetadata} from './metadata-rank.mjs';
+import {academicSourceLink} from '../academic-source-link.js';
 /** @typedef {'COURSE_CODE'|'DATE'|'NUMBER'} ProtectedKind */
 /** @typedef {{kind:ProtectedKind,text:string}} ProtectedToken */
 /** @typedef {{from:string,to:string,kind:'TYPO'|'ABBREVIATION'|'SPACING'}} QueryCorrection */
@@ -88,6 +89,27 @@ const keys={
   notice:new Set(['id','title','publishedDate','category','campus','sourceUrl']),
   course:new Set(['id','title','courseId','term','campus','sourceUrl'])
 };
+/**
+ * 제목에 들어오면 공개하지 않는 내용입니다. 정보처 서면 안내(2026-11-23)의 명시 금지 항목과 개인정보를 제목 단계에서 막습니다.
+ * 띄어쓰기로 우회하지 못하도록 글자 사이 공백을 허용합니다. 사람 이름은 형태만으로 확정할 수 없어 '○○○ 교수(님)' 형태만 잡고,
+ * '교수학습센터'처럼 뒤에 다른 글자가 붙은 기관명은 막지 않습니다. 나머지는 자료 검수에서 확인합니다.
+ * @type {[string,RegExp][]}
+ */
+const FORBIDDEN_TITLE=[
+  ['INSTRUCTOR_NAME',/[가-힣]{2,4}\s*교\s*수(?:\s*님)?(?![가-힣])/],
+  ['PERSONAL_CONTACT',/[\w.+-]+@[\w-]+\.[\w.-]+|\b0\d{1,2}\s*-\s*\d{3,4}\s*-\s*\d{4}\b/],
+  ['RULE_OR_GRADUATION_REQUIREMENT',/학\s*칙|졸\s*업\s*요\s*건|졸\s*업\s*학\s*점|졸\s*업\s*가\s*능|졸\s*업\s*사\s*정/],
+  ['ENROLLMENT_INFO',/수\s*강\s*(?:인\s*원|생\s*명\s*단|현\s*황)|정\s*원\s*(?:현\s*황|초\s*과)|신\s*청\s*현\s*황|잔\s*여\s*석/],
+];
+/**
+ * 제목의 금지 내용을 찾습니다. 전각 문자 등은 NFKC로 정규화한 뒤 검사합니다.
+ * @param {string} title 메타데이터 제목
+ * @returns {string|null} 걸린 규칙 이름(원문은 돌려주지 않음)
+ */
+export function forbiddenTitleRule(title){
+  const text=title.normalize('NFKC');
+  return FORBIDDEN_TITLE.find(([,re])=>re.test(text))?.[0]??null;
+}
 function validateRows(rows,kind){
   if(!Array.isArray(rows)||rows.length>50000)throw new RangeError('Invalid metadata rows');
   const ids=new Set();
@@ -99,6 +121,12 @@ function validateRows(rows,kind){
     if(Object.values(row).some(value=>typeof value!=='string'||value.length>500))throw new TypeError('Invalid metadata value');
     if(kind==='course'&&(!row.courseId||!/^(19|20|21)\d{2}-[12]$/.test(row.term??'')||!['SEOUL','GLOBAL'].includes(row.campus)))
       throw new TypeError('Invalid course metadata');
+    // 원문 링크는 사용자정보 없는 학교 도메인 https 주소만 허용합니다. 학교 도메인이라는 사실이 자료 검수나 이용 승인을 뜻하지는 않습니다.
+    if(row.sourceUrl!==undefined&&academicSourceLink(row.sourceUrl)!=='HUFS_DOMAIN')
+      throw new TypeError('Unsupported metadata source URL');
+    // 오류 메시지에는 규칙 이름만 남기고 제목 원문은 넣지 않습니다.
+    const rule=forbiddenTitleRule(row.title);
+    if(rule)throw new TypeError('Forbidden metadata content: '+rule);
     ids.add(row.id);
   }
 }
