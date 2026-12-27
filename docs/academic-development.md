@@ -36,12 +36,24 @@
 
 복원된 정적 산출물로 학사자료가 다시 노출되는 것을 막는 로컬 미리보기 변경은 [#146](https://github.com/ot4562-glitch/Hanmo_develop/pull/146)에서 검토 중입니다. 실제 Pages·CDN 캐시, 운영 DB·색인 철회 검증은 [#126](https://github.com/ot4562-glitch/Hanmo_develop/issues/126)에 남아 있습니다. [Supabase 설치 초안 #93](https://github.com/ot4562-glitch/Hanmo_develop/pull/93)은 격리 시험용이며 협업자 재검토와 운영 인수가 필요합니다.
 
-## 4. 자료 수집·보존 경계
+## 4. 검수 빌더와 공개판 연동
+
+첫 합성 연동은 공지 제목·게시일·분야·공식 원문 URL을 대상으로 합니다. 개설 관측과 일정 날짜는 각 후속 계약에서 다룹니다. 실제 자료 연결은 `mode: disabled`로 유지합니다. [검수 범위 #41](https://github.com/ot4562-glitch/Hanmo_develop/issues/41) · [검수 빌더 #42](https://github.com/ot4562-glitch/Hanmo_develop/issues/42)
+
+| 담당 | 확인할 산출물 |
+|---|---|
+| 김채윤 | 공지 두 건의 합성 DTO와 검수 매니페스트. 출처·권리·독립 검수 기록의 위치, `scopePolicyVersion`의 현재 판본을 확인하는 위치, 철회 기록이 보존되는 위치를 명시합니다. [#42](https://github.com/ot4562-glitch/Hanmo_develop/issues/42) |
+| 이의상 | 같은 합성 행을 `metadataRowSha256()`으로 대조하고, 검수 매니페스트를 현재 공개판 검사의 입력인 `snapshotId`, `policyVersion`, `builtAt`, `observedFrom`, `observedTo`, `entries[{id, sha256}]`, `withdrawn[]`으로 매핑합니다. 합성 검색에는 검사를 통과한 행만 전달합니다. [#44](https://github.com/ot4562-glitch/Hanmo_develop/issues/44) |
+| 심민성 | 연동 후 공지 화면의 미연결·빈 결과·오류·철회 동작을 합성 입력으로 검증하고, 학생 화면 인수와 정적 배포·복구 검증 결과를 기록합니다. [#39](https://github.com/ot4562-glitch/Hanmo_develop/issues/39) · [#57](https://github.com/ot4562-glitch/Hanmo_develop/issues/57) · [#126](https://github.com/ot4562-glitch/Hanmo_develop/issues/126) |
+
+현재 코어는 행이 빠지면 `PARTIAL`을 반환하고 공개판을 만들지 않습니다. 현재 매니페스트에서 철회된 행이 남아 있는 공개판과 정책판본이 다른 공개판도 거부합니다. 과거 공개판과 그에 대응하는 과거 매니페스트를 함께 주면 형식 검사를 통과할 수 있으므로, 발행 경로는 복원 대상과 별도로 관리하는 최신 검수 매니페스트·정책판본·철회 기록을 읽어야 합니다. 세 정보를 확인할 수 없거나 과거 판본이면 발행을 차단하는 합성 인수 검사가 필요합니다. [공개판 검사 코드](../js/academic/core/public-data/public-snapshot.mjs) · [현재 회귀 테스트](../tests/public-snapshot.test.mjs)
+
+## 5. 자료 수집·보존 경계
 
 [공개자료 운영 방침](public-data-operating-decision.md)과 [직원 서면 안내](sources/2026-11-23-hufs-information-office-reply.txt)를 우선합니다. 직원 안내와 운영 해석은 학교의 공식 승인이 아닙니다. 기존에 정한 공지의 보수적 내부 예산은 게시판 1개부터 시작(최대 2개), 첫 목록만, 신규 상세 최대 10개/일, 총 12요청/일 이하, 시작 간격 최소 15초, 전역 동시 1개입니다. 최초 목록은 기준선으로만 기록하고 기존 상세 백필과 누락분 재수집은 하지 않습니다. 강의시간표는 학기당 2회 이하이며 학교 안내의 모든 상한·금지일·오류 차단을 지켜야 합니다.
 
 현재 `mode: disabled`이고 다른 수강신청·정정 기간도 미확인입니다. `npm run collection:gate`는 수집 예산 및 실행 기능이 미구현인 상태에서 실행을 항상 거부합니다. 실제 수집·DB·자료 공개는 별도 승인 전까지 시작하지 않습니다.
 
-## 5. 최소 검증
+## 6. 최소 검증
 
 `npm run test:academic`은 합성 검색·개설 집계, 미연결 및 금지 설정, 공개 데이터 경계와 날짜 차단만 검사합니다. 이전 전면 UI 동결·Windows 브라우저 QA·연구 과제별 테스트 체계는 복원하지 않습니다.
