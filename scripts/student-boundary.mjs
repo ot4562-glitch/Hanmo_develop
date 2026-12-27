@@ -43,7 +43,7 @@ const requiredPublicAssets = Object.freeze([
   'html/incident-404.html', 'html/pc-only.html', 'html/planner.html', 'html/practice.html',
   'html/reaction-test.html', 'html/readiness.html', 'html/result.html', 'html/selectZone.html',
   'html/strategy-lab.html', 'html/vsugang.html',
-  'img/background.svg', 'img/boo.png', 'img/favicon.png', 'img/lucide/LICENSE',
+  'img/background.svg', 'img/boo.png', 'img/favicon-32.webp', 'img/favicon.png', 'img/lucide/LICENSE',
   'js/academic-data-source.js', 'js/academic-unified.js', 'js/home-fit.js', 'js/incident-404.js',
   'js/pc-only.js', 'js/reaction-page.mjs', 'js/reaction-profile.mjs', 'js/readiness.mjs',
   'js/scenario-settings.js', 'js/strategy-engine.mjs', 'js/strategy-page.mjs', 'js/strategy-worker.mjs',
@@ -100,7 +100,7 @@ export function assertStudentBundleMeta(meta) {
 export async function readPublicAssets(root) {
   const paths = JSON.parse(await readFile(resolve(root,'scripts/public-assets.json'),'utf8'));
   if (!Array.isArray(paths) || new Set(paths).size !== paths.length ||
-      paths.some(path => typeof path !== 'string' || !/^(?:css\/[^/]+\.css|js\/[^/]+\.(?:js|mjs)|html\/[^/]+\.html|img\/[^/]+\.(?:png|jpg|svg)|img\/lucide\/(?:[^/]+\.(?:png|jpg|svg)|LICENSE))$/.test(path) || path.includes('\\')))
+      paths.some(path => typeof path !== 'string' || !/^(?:css\/[^/]+\.css|js\/[^/]+\.(?:js|mjs)|html\/[^/]+\.html|img\/[^/]+\.(?:png|jpg|svg|webp)|img\/lucide\/(?:[^/]+\.(?:png|jpg|svg)|LICENSE))$/.test(path) || path.includes('\\')))
     throw new Error('정적 공개 파일 허용 목록 오류');
   const listed=new Set(paths);
   for(const path of requiredPublicAssets)
