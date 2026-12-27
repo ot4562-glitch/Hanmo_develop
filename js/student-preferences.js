@@ -58,7 +58,7 @@
    const optional=selected==='NONE'?'':second.value.trim();
    if(!majorName||!Number.isSafeInteger(year)||year<2010||year>maxCohort||
      (selected!=='NONE'&&!optional)){
-     message.textContent='캠퍼스·전공·학번 및 선택한 부전공/이중전공명을 확인해 주세요.';
+     message.textContent='캠퍼스·전공·입학년도 및 선택한 부전공/이중전공명을 확인해 주세요.';
      return;
    }
    const data={
@@ -75,7 +75,11 @@
    }catch{message.textContent='이 브라우저에 저장할 수 없어요. 다른 메뉴는 그대로 이용할 수 있어요.';}
  });
  clear.addEventListener('click',()=>{
-   try{localStorage.removeItem(key);}catch{/* 브라우저 저장이 거부되더라도 화면 초기화는 유지한다. */}
+   try{localStorage.removeItem(key);}
+   catch{
+     message.textContent='저장된 내정보를 지우지 못했어요. 브라우저의 사이트 데이터 설정에서 직접 삭제해 주세요.';
+     return;
+   }
    form.reset();
    second.value='';
    syncSecond();
