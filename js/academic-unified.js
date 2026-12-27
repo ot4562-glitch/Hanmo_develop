@@ -31,11 +31,16 @@
       });
     }
     void calendarLoad.then(loaded=>{
-      if(loaded&&!panels[1].hidden)
-        requestAnimationFrame(()=>window.dispatchEvent(new Event('hanmo:calendar:show')));
+      if(loaded&&!panels[1].hidden)requestAnimationFrame(()=>{
+        if(!panels[1].hidden)window.dispatchEvent(new Event('hanmo:calendar:show'));
+      });
     });
   }
   function select(index,focus=false){
+    if(!panels[index].hidden){
+      if(focus)tabs[index].focus();
+      return;
+    }
     tabs.forEach((tab,i)=>{
       tab.setAttribute('aria-selected',String(i===index));
       tab.tabIndex=i===index?0:-1;
