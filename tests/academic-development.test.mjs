@@ -68,3 +68,33 @@ test('구형 데이터 연결은 거부하고 설정 파일 외 네트워크를 
   assert.equal(calls.length,1);
  }
 });
+
+// #53 (2026-12-22): 이전 리뷰에서 지적된 원문 링크·제목 금지 내용 검사를 새 메타데이터 검색에 적용한다. 모든 행은 가상 자료다.
+test('원문 링크는 사용자정보 없는 학교 도메인 https만 허용한다',()=>{
+ const row=sourceUrl=>({id:'N1',title:'가상 수강신청 안내',category:'COURSE',sourceUrl});
+ for(const ok of ['https://www.hufs.ac.kr/hufs/11282/subview.do','https://hufs.ac.kr/notice'])
+  assert.equal(searchMetadata({kind:'notice',query:'수강신청',rows:[row(ok)]}).hits[0]?.id,'N1');
+ for(const bad of ['https://example.org/notice','https://hufs.ac.kr.evil.example/notice','https://evilhufs.ac.kr/notice',
+  'http://www.hufs.ac.kr/notice','https://user:pw@www.hufs.ac.kr/notice','javascript:alert(1)','not a url'])
+  assert.throws(()=>searchMetadata({kind:'notice',query:'수강신청',rows:[row(bad)]}),/Unsupported metadata source URL/,bad);
+ // 링크가 없는 합성 행은 그대로 허용한다.
+ assert.equal(searchMetadata({kind:'notice',query:'수강신청',rows:[{id:'N2',title:'가상 수강신청 안내'}]}).hits[0]?.id,'N2');
+});
+test('제목의 교수명·연락처·학칙/졸업요건·수강 현황은 띄어쓰기·전각 문자로도 통과하지 못한다',()=>{
+ const bad=['가상 홍길동 교수 특강 안내','가상 홍길동교수님 면담','가상 학 칙 개정 안내','가상 2027 졸업 요건 안내',
+  '가상 문의 ghost@example.org','가상 문의 ０２-１２３４-５６７８','가상 과목별 수강 인원 현황','가상 잔여석 안내'];
+ for(const title of bad){
+  assert.throws(()=>searchMetadata({kind:'notice',query:'가상',rows:[{id:'X',title}]}),/Forbidden metadata content/,title);
+ }
+ // 기관명처럼 '교수' 뒤에 글자가 붙는 제목은 막지 않는다.
+ assert.equal(searchMetadata({kind:'notice',query:'교수학습센터',rows:[{id:'OK',title:'가상 교수학습센터 프로그램'}]}).hits[0]?.id,'OK');
+ // 오류 메시지에는 규칙 이름만 있고 제목 원문은 없다.
+ assert.throws(()=>searchMetadata({kind:'notice',query:'가상',rows:[{id:'X',title:'가상 홍길동 교수 특강'}]}),
+  error=>error instanceof TypeError&&!error.message.includes('홍길동'));
+});
+test('금지 행이 하나라도 섞이면 정상 행도 결과로 내보내지 않는다(입력 전체 거부)',()=>{
+ const rows=[{id:'N1',title:'가상 수강신청 안내'},{id:'N2',title:'가상 홍길동 교수 수강신청 특강'}];
+ assert.throws(()=>searchMetadata({kind:'notice',query:'수강신청',rows}),/Forbidden metadata content/);
+ const courses=[{id:'C1',courseId:'SYN100',title:'가상 경제학',term:'2026-1',campus:'SEOUL',sourceUrl:'https://example.org/c1'}];
+ assert.throws(()=>searchMetadata({kind:'course',query:'SYN100',rows:courses}),/source URL/);
+});
