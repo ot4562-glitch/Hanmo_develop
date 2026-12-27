@@ -1,0 +1,27 @@
+# 임시 브랜치 전용: PC 도구 세 화면을 Windows의 Chrome·Edge에서 자동 점검합니다(#134, #139).
+name: QA Windows tools (temporary)
+on:
+  push:
+    branches: [qa/windows-tools-check-20261227]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, msedge]
+        group: [d, r, s, c]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: '.nvmrc'
+      - name: Install Playwright without browsers
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright@1.63.0
+      - name: Check ${{ matrix.group }} in ${{ matrix.browser }}
+        run: node qa/windows-tools/check.cjs ${{ matrix.browser }} ${{ matrix.group }}
