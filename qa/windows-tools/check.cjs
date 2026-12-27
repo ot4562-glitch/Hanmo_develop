@@ -68,7 +68,7 @@ async function realTabs(run) {
       await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
       const js = async expression => {
         const r = await new Promise(ok => { pending.set(++id, ok); ws.send(JSON.stringify({id, method: 'Runtime.evaluate', params: {expression, userGesture: true}})); });
-        if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.text);
+        if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text);
         return r.result?.result?.value;
       };
       const until = async (expression, ms = 15000) => { const end = Date.now() + ms; while (!await js(expression)) { if (Date.now() > end) throw new Error('시간 초과: ' + expression); await wait(30); } };
@@ -152,7 +152,7 @@ const groups = {
       need(await p.isHidden('#readiness-result'), '취소 뒤 결과 표시'); await diagnose(p); return s + ' 다시 시작 가능';
     });
     await rawCheck('d5', async open => {
-      const a = await open(URLS.d); await a.until(`document.readyState==='complete'`); await wait(500);
+      const a = await open(URLS.d); await a.until(`location.href===${JSON.stringify(URLS.d)}&&document.readyState==='complete'`); await wait(500);
       await a.js(`document.getElementById('readiness-start').click()`); await wait(1000);
       const b = await open('about:blank'); await b.activate(); await a.until('document.hidden', 5000); await wait(500); await a.activate(); await wait(5000);
       const s = await a.js(T('readiness-status')); need(s === '탭이 숨겨져 측정이 중단되었어요.', s);
@@ -179,7 +179,7 @@ const groups = {
       const s = await text(p, 'reaction-status'), n = await text(p, 'reaction-count'); need(s === '너무 빨리 눌렀어요. 다시 시작하세요.' && n === '0 / 8', s + n); return s + ' ' + n;
     });
     await rawCheck('r5', async open => {
-      const a = await open(URLS.r); await a.until(`document.readyState==='complete'`); await wait(500);
+      const a = await open(URLS.r); await a.until(`location.href===${JSON.stringify(URLS.r)}&&document.readyState==='complete'`); await wait(500);
       await a.js(`document.getElementById('reaction-start').click()`);
       for (let i = 0; i < 2; i++) { await a.until(`document.getElementById('reaction-target').dataset.phase==='go'`); await wait(150); await a.js(`document.getElementById('reaction-target').click()`); await wait(100); }
       need((await a.js(T('reaction-status'))).endsWith('남은 횟수 6'), await a.js(T('reaction-status')));
