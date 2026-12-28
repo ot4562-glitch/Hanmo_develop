@@ -34,7 +34,9 @@
 
 기존 읽기 어댑터의 구형 교수명·FAQ·Supabase 연결 계약은 제거했습니다. 새 계약과 검수·철회 경계가 구현되기 전에는 활성 설정을 거부합니다. 복원한 내부 모듈은 공개 빌드 허용 목록에 추가하지 않았으며 실제 학교 데이터는 받지 않습니다.
 
-복원된 정적 산출물로 학사자료가 다시 노출되는 것을 막는 로컬 미리보기 변경은 [#146](https://github.com/ot4562-glitch/Hanmo_develop/pull/146)에서 검토 중입니다. 실제 Pages·CDN 캐시, 운영 DB·색인 철회 검증은 [#126](https://github.com/ot4562-glitch/Hanmo_develop/issues/126)에 남아 있습니다. [Supabase 설치 초안 #93](https://github.com/ot4562-glitch/Hanmo_develop/pull/93)은 격리 시험용이며 협업자 재검토와 운영 인수가 필요합니다.
+로컬 미리보기는 시작 전에 정적 산출물의 경로와 자료 설정을 검증하고, 실행 중에도 허용 경로와 자료 파일의 내용을 검사합니다. 복원된 학사 스냅샷과 활성 자료 설정을 차단하는 회귀 테스트를 CI에서 실행합니다. 실제 Pages·CDN 캐시, 운영 DB·색인 철회 검증은 [#126](https://github.com/ot4562-glitch/Hanmo_develop/issues/126)에 남아 있습니다. [미리보기 변경 #146](https://github.com/ot4562-glitch/Hanmo_develop/pull/146)
+
+[Supabase 설치 초안 #93](https://github.com/ot4562-glitch/Hanmo_develop/pull/93)은 격리 시험용이며 협업자 재검토와 운영 인수가 필요합니다.
 
 ## 4. 검수 빌더와 공개판 연동
 
