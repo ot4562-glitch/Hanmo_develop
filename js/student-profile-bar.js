@@ -28,7 +28,7 @@
     if(!profile.campus||!profile.major)return '내정보 미설정';
     const parts=[profile.campus,profile.major];
     if(profile.secondary)parts.push(profile.secondaryLabel+' '+profile.secondary);
-    parts.push(profile.cohort?profile.cohort+'학번':'학번 미설정');
+    parts.push(profile.cohort?'입학년도 '+profile.cohort:'입학년도 미설정');
     return parts.join(' · ');
   }
   function update(){
