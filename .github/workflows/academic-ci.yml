@@ -52,6 +52,8 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run test:academic
       - run: npm run build
+      - name: Test the local preview against restored data
+        run: node --test tests/serve-static.test.mjs
       - name: Validate original domain and isolate fork preview
         run: |
           test "$(cat CNAME)" = tofuhanmo.com
