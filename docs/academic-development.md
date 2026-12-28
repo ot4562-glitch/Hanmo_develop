@@ -40,6 +40,8 @@
 
 ## 4. 검수 빌더와 공개판 연동
 
+협업자별 시작점과 검증 명령은 [에이전트 인계 문서](collaborator-handoff.md)에 있습니다.
+
 첫 합성 연동은 공지 제목·게시일·분야·공식 원문 URL을 대상으로 합니다. 개설 관측과 일정 날짜는 각 후속 계약에서 다룹니다. 실제 자료 연결은 `mode: disabled`로 유지합니다. [검수 범위 #41](https://github.com/ot4562-glitch/Hanmo_develop/issues/41) · [검수 빌더 #42](https://github.com/ot4562-glitch/Hanmo_develop/issues/42)
 
 | 담당 | 확인할 산출물 |
