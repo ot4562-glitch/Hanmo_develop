@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {assertLedgerUpdate,assertPublishable,buildReviewedSnapshot,checkReviewLedger,checkReviewManifest,NOTICE_FIELDS}
+import {assertLedgerUpdate,assertPublishable,assertPublishableFromSource,buildReviewManifest,buildReviewedSnapshot,checkReviewLedger,checkReviewManifest,NOTICE_FIELDS}
   from '../js/academic/core/public-data/review-gate.mjs';
 import {assertPublicSnapshot,metadataRowSha256} from '../js/academic/core/public-data/public-snapshot.mjs';
 import {searchMetadata} from '../js/academic/core/search/metadata-search.mjs';
@@ -156,6 +156,39 @@ test('발행 관문은 만들어진 공개판의 내용·종류·기준 시각�
  assert.throws(()=>publish(snapshot,'2026-12-27T08:59:59+09:00'),/BUILT_AFTER_AS_OF/);
  const empty=fixture([]);
  assert.throws(()=>publish({...buildReviewedSnapshot(empty),kind:'course'},AS_OF,empty),/snapshot KIND/);
+});
+test('원장에서 매니페스트를 만들고 원장이 새 판본을 가리킬 때만 발행된다',()=>{
+ const f=fixture();f.ledger.currentSnapshotId=null;
+ const input=()=>({snapshotId:'SYN-SNAP-2',observedFrom:f.manifest.observedFrom,observedTo:f.manifest.observedTo,builtAt:f.manifest.builtAt,
+  items:rows.map(row=>({row:{...row},checkedAt:'2026-12-26T17:00:00+09:00',rightsRecordId:'SYN-RIGHTS-1'})),ledger:structuredClone(f.ledger)});
+ const manifest=buildReviewManifest(input());
+ assert.equal(manifest.scopePolicyVersion,'SYN-POLICY-1');
+ assert.deepEqual(manifest.entries.map(e=>[e.id,e.sha256,e.source.url,e.reviewRecordId]),
+  rows.map((r,i)=>[r.id,metadataRowSha256(r),r.sourceUrl,'SYN-REVIEW-00'+(i+1)]));
+ const reversed=input();reversed.items.reverse();
+ assert.deepEqual(buildReviewManifest(reversed),manifest);
+ assert.throws(()=>buildReviewedSnapshot({rows,manifest,ledger:f.ledger,asOf:AS_OF}),/SNAPSHOT_NOT_CURRENT/);
+ assert.equal(buildReviewedSnapshot({rows,manifest,ledger:{...f.ledger,currentSnapshotId:'SYN-SNAP-2'},asOf:AS_OF}).count,2);
+ const fails=(change,rule)=>{const v=input();change(v);assert.throws(()=>buildReviewManifest(v),rule);};
+ fails(v=>{v.items[0].row.title='가상 변경 안내';},/items\[0\] REVIEW_NOT_APPROVED/);
+ fails(v=>{v.ledger.reviews.push({...review(rows[0],9),decision:'rejected'});},/REVIEW_NOT_APPROVED/);
+ fails(v=>withdraw(v.ledger,rows[1]),/WITHDRAWN/);
+ fails(v=>{v.ledger.rights[0].status='blocked';},/RIGHTS_NOT_ALLOWED/);
+ fails(v=>{v.items[0].row=null;},/NOT_OBJECT/);
+ fails(v=>{delete v.items[0].checkedAt;},/MISSING_KEY/);
+ // 검수 기록이 있어도 기존 금지 제목 검사는 그대로 적용된다.
+ fails(v=>{const row={...rows[0],title:'가상 졸업요건 안내'};v.items=[{...v.items[0],row}];v.ledger.reviews=[review(row,1)];},/RULE_OR_GRADUATION_REQUIREMENT/);
+});
+test('원장을 새로 읽어 대조하며 읽기 실패·빈 응답·잘못된 본문이면 발행을 막는다',async()=>{
+ const f=fixture(),snapshot=buildReviewedSnapshot(f);
+ const publish=readLedger=>assertPublishableFromSource({snapshot,manifest:f.manifest,asOf:AS_OF,readLedger});
+ assert.equal(await publish(async()=>JSON.stringify(f.ledger)),true);
+ const secret='https://가상토큰@example.invalid';
+ for(const read of [async()=>{throw new Error(secret);},()=>{throw new Error(secret);},async()=>'',async()=>'null',async()=>'<html>',async()=>undefined,undefined])
+  await assert.rejects(publish(read),error=>error instanceof RangeError&&/ledger UNAVAILABLE/.test(error.message)&&!error.message.includes(secret));
+ // 처음 통과한 뒤 철회되면 다음 발행은 새로 읽은 원장으로 막힌다.
+ withdraw(f.ledger,rows[1]);
+ await assert.rejects(publish(async()=>JSON.stringify(f.ledger)),/WITHDRAWN/);
 });
 test('오류 메시지에 입력값을 넣지 않는다',()=>{
  const secret='가상비밀값123';

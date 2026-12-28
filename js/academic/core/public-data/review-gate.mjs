@@ -4,12 +4,12 @@
  *
  * 매니페스트는 공개판 한 판본의 행 목록이고, 원장은 현행 정책판본·권리 판단·독립 검수·철회를 담는 최신 기록입니다.
  * 과거 공개판과 과거 매니페스트를 함께 되돌려도 발행되지 않도록, 원장은 복원 대상과 별도로 읽어 전달해야 합니다.
- * 원장을 읽는 위치와 방법은 이 모듈의 범위 밖입니다. 원장이 없으면 항상 거부합니다.
+ * 원장을 읽는 함수는 호출자가 전달합니다. 실제 원격 위치·보호 설정은 이 모듈의 범위 밖이며, 읽지 못하면 항상 거부합니다.
  *
  * 해시와 검수 문자열의 일치는 무결성 확인일 뿐 자료 이용 승인이나 실제 인적 검수의 증거가 아닙니다.
  * 오류에는 위치와 규칙만 남기고 입력값은 넣지 않습니다.
  */
-import {assertPublicSnapshot,buildPublicSnapshot,isoTimeMs} from './public-snapshot.mjs';
+import {assertPublicSnapshot,buildPublicSnapshot,isoTimeMs,metadataRowSha256} from './public-snapshot.mjs';
 import {canonicalJson} from '../campus-assist/content-hash.js';
 
 /** @typedef {{id:string,sha256:string,fields:string[],source:{url:string,checkedAt:string},rightsRecordId:string,reviewRecordId:string}} ReviewEntry */
@@ -166,15 +166,13 @@ export function assertLedgerUpdate(previousRaw,nextRaw){
  * @param {ReviewManifest} m @param {ReviewLedger} l @param {number} asOf */
 function checkAgainstLedger(m,l,asOf){
   need(m.scopePolicyVersion===l.policy.current,'manifest POLICY_NOT_CURRENT');
-  need(m.snapshotId===l.currentSnapshotId,'manifest SNAPSHOT_NOT_CURRENT');
   const built=time(m.builtAt,'manifest.builtAt');
   need(built<=asOf,'manifest BUILT_AFTER_AS_OF');
   const withdrawnIds=new Set(l.withdrawals.map(w=>w.entryId));
   const withdrawnUrls=new Set(l.withdrawals.map(w=>sourceKey(w.sourceUrl,'ledger.withdrawals.sourceUrl')));
   const rights=new Map(l.rights.map(r=>[r.id,r]));
   const reviews=new Map(l.reviews.map(r=>[r.id,r]));
-  /** 같은 행 내용에 대한 마지막 검수 기록. 원장은 추가만 하므로 뒤에 있는 기록이 최신입니다. @type {Map<string,ReviewRecord>} */
-  const latest=new Map(l.reviews.map(r=>[r.entryId+' '+r.sha256,r]));
+  const latest=latestReviews(l);
   m.entries.forEach((e,i)=>{
     const at='manifest.entries['+i+']';
     // 철회한 공지는 같은 원문을 새 ID로 다시 등록해도 막습니다.
@@ -189,6 +187,11 @@ function checkAgainstLedger(m,l,asOf){
     need(reviewed>=time(e.source.checkedAt,at+'.source.checkedAt')&&reviewed<=built,at+' REVIEW_TIME');
   });
 }
+/** 같은 행 내용에 대한 마지막 검수 기록. 원장은 추가만 하므로 뒤에 있는 기록이 최신입니다.
+ * @param {ReviewLedger} l @returns {Map<string,ReviewRecord>} */
+function latestReviews(l){
+  return new Map(l.reviews.map(r=>[r.entryId+' '+r.sha256,r]));
+}
 /** 공개판 코어(#145)의 매니페스트 입력으로 바꿉니다. @param {ReviewManifest} m @param {ReviewLedger} l */
 function snapshotManifest(m,l){
   return {snapshotId:m.snapshotId,policyVersion:m.scopePolicyVersion,builtAt:m.builtAt,observedFrom:m.observedFrom,observedTo:m.observedTo,
@@ -202,6 +205,7 @@ function snapshotManifest(m,l){
  */
 export function assertPublishable({snapshot,manifest,ledger,asOf}){
   const l=checkReviewLedger(ledger),m=checkReviewManifest(manifest);
+  need(m.snapshotId===l.currentSnapshotId,'manifest SNAPSHOT_NOT_CURRENT');
   checkAgainstLedger(m,l,time(asOf,'asOf'));
   assertPublicSnapshot(snapshot,{asOf,manifest:snapshotManifest(m,l)});
   const s=/** @type {{kind:string,rows:Record<string,string>[]}} */(snapshot);
@@ -225,4 +229,40 @@ export function buildReviewedSnapshot({rows,manifest,ledger,asOf}){
   need(built.status==='READY','snapshot INCOMPLETE');
   assertPublishable({snapshot:built.snapshot,manifest:m,ledger:l,asOf});
   return /** @type {NonNullable<typeof built.snapshot>} */(built.snapshot);
+}
+
+/**
+ * 공지 행과 검수 원장으로 매니페스트를 만듭니다. 정책판본은 원장의 현행 값, 검수 기록은 같은 내용의 마지막 승인만 씁니다.
+ * 만든 뒤 원장의 currentSnapshotId를 새 판본으로 갱신해야 발행 관문을 통과합니다.
+ * @param {{snapshotId:string,observedFrom:string,observedTo:string,builtAt:string,items:{row:Record<string,string>,checkedAt:string,rightsRecordId:string}[],ledger:unknown}} input
+ * @returns {ReviewManifest}
+ */
+export function buildReviewManifest({snapshotId,observedFrom,observedTo,builtAt,items,ledger}){
+  const l=checkReviewLedger(ledger),latest=latestReviews(l);
+  const entries=list(items,'items').map((raw,i)=>{
+    const at='items['+i+']';
+    const {row,checkedAt,rightsRecordId}=record(raw,['row','checkedAt','rightsRecordId'],at);
+    need(!!row&&typeof row==='object'&&!Array.isArray(row),at+'.row NOT_OBJECT');
+    const sha256=metadataRowSha256(row),review=latest.get(row.id+' '+sha256);
+    need(review?.decision==='approved',at+' REVIEW_NOT_APPROVED');
+    return {id:row.id,sha256,fields:Object.keys(row).sort(),source:{url:row.sourceUrl,checkedAt},rightsRecordId,reviewRecordId:review.id};
+  }).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+  const m=checkReviewManifest({schemaVersion:1,synthetic:true,snapshotId,scopePolicyVersion:l.policy.current,observedFrom,observedTo,builtAt,entries});
+  checkAgainstLedger(m,l,time(m.builtAt,'manifest.builtAt'));
+  // 금지 제목·출처 도메인 등 행 규칙은 공개판 코어의 기존 검사를 그대로 씁니다.
+  buildPublicSnapshot({kind:'notice',rows:items.map(item=>item.row),manifest:snapshotManifest(m,l),asOf:m.builtAt});
+  return m;
+}
+
+/**
+ * 발행할 때마다 원장을 새로 읽어 관문을 통과시킵니다. 읽기 실패·빈 응답·잘못된 JSON이면 발행을 막습니다.
+ * 읽기 함수의 오류 내용은 주소나 인증 정보를 담을 수 있으므로 밖으로 전달하지 않습니다.
+ * @param {{snapshot:unknown,manifest:unknown,asOf:string,readLedger:()=>Promise<string>}} input readLedger는 최신 원장의 JSON 본문을 돌려주는 함수
+ * @returns {Promise<true>}
+ */
+export async function assertPublishableFromSource({snapshot,manifest,asOf,readLedger}){
+  let ledger;
+  try{ledger=JSON.parse(await readLedger());}
+  catch{throw new RangeError('Review gate rejected: ledger UNAVAILABLE');}
+  return assertPublishable({snapshot,manifest,ledger,asOf});
 }
