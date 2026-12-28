@@ -1,0 +1,166 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {assertLedgerUpdate,assertPublishable,buildReviewedSnapshot,checkReviewLedger,checkReviewManifest,NOTICE_FIELDS}
+  from '../js/academic/core/public-data/review-gate.mjs';
+import {assertPublicSnapshot,metadataRowSha256} from '../js/academic/core/public-data/public-snapshot.mjs';
+import {searchMetadata} from '../js/academic/core/search/metadata-search.mjs';
+
+// #42 발행 관문. 공지·검수·권리 기록과 주소는 모두 가상 자료입니다. 이슈에 공유한 합성 예시와 같은 값입니다.
+const AS_OF='2026-12-27T12:00:00+09:00';
+const rows=[
+ {id:'SYN-NOTICE-001',title:'가상 수강신청 일정 안내',publishedDate:'2026-12-01',category:'COURSE',campus:'SEOUL',sourceUrl:'https://synthetic-example.hufs.ac.kr/notice/001'},
+ {id:'SYN-NOTICE-002',title:'가상 휴학 신청 안내',publishedDate:'2026-12-02',category:'STATUS',campus:'GLOBAL',sourceUrl:'https://synthetic-example.hufs.ac.kr/notice/002'},
+];
+const entry=(row,n)=>({id:row.id,sha256:metadataRowSha256(row),fields:Object.keys(row),
+ source:{url:row.sourceUrl,checkedAt:'2026-12-26T17:00:00+09:00'},rightsRecordId:'SYN-RIGHTS-1',reviewRecordId:'SYN-REVIEW-00'+n});
+const review=(row,n)=>({id:'SYN-REVIEW-00'+n,entryId:row.id,sha256:metadataRowSha256(row),preparedBy:'SYN-PREPARER',reviewedBy:'SYN-REVIEWER',
+ reviewedAt:'2026-12-26T19:00:00+09:00',decision:'approved'});
+/** 매번 새 객체를 만들어 시험끼리 값을 공유하지 않는다. */
+const fixture=(listed=rows)=>({
+ rows:structuredClone(listed),asOf:AS_OF,
+ manifest:{schemaVersion:1,synthetic:true,snapshotId:'SYN-SNAP-1',scopePolicyVersion:'SYN-POLICY-1',observedFrom:'2026-12-01T00:00:00+09:00',
+  observedTo:'2026-12-26T18:00:00+09:00',builtAt:'2026-12-27T09:00:00+09:00',entries:listed.map((r,i)=>entry(r,i+1))},
+ ledger:{schemaVersion:1,synthetic:true,revision:1,policy:{current:'SYN-POLICY-1',allowedNoticeFields:[...NOTICE_FIELDS]},currentSnapshotId:'SYN-SNAP-1',
+  rights:[{id:'SYN-RIGHTS-1',scopePolicyVersion:'SYN-POLICY-1',sourceKind:'staff_email',officialConfirmed:false,scope:'공지 메타데이터 후보',status:'allowed_candidate'}],
+  reviews:listed.map((r,i)=>review(r,i+1)),withdrawals:[]},
+});
+const withdraw=(ledger,row,sourceUrl=row.sourceUrl)=>ledger.withdrawals.push({entryId:row.id,sourceUrl,reason:'SYNTHETIC_TEST',withdrawnAt:'2026-12-27T10:00:00+09:00'});
+const rejected=(change,rule,listed)=>{const f=fixture(listed);change(f);assert.throws(()=>buildReviewedSnapshot(f),rule);};
+
+test('검수된 두 건은 입력 순서와 무관하게 같은 공개판이 되고 검색된다',()=>{
+ assert.deepEqual(rows.map(metadataRowSha256),['9f9ae89959cb0c652a37b36f1aa616f459c5dd6c3fdfc7c0e02a85d07389e4bf','e78cdbbee0bb1f296796f4015ded5eb7a03f8d1b012f16c337217166f40b25ea']);
+ const snapshot=buildReviewedSnapshot(fixture());
+ assert.equal(snapshot.count,2);
+ assert.deepEqual(buildReviewedSnapshot({...fixture(),rows:[...rows].reverse()}),snapshot);
+ assert.deepEqual(searchMetadata({kind:'notice',rows:snapshot.rows,query:'휴학'}).hits.map(r=>r.id),['SYN-NOTICE-002']);
+ // 빈 판본도 정상 결과이며 오류나 미연결과 구분된다.
+ assert.equal(buildReviewedSnapshot(fixture([])).count,0);
+});
+test('과거 공개판과 과거 매니페스트를 함께 되돌려도 최신 원장과 다르면 거부한다',()=>{
+ const old=fixture(),snapshot=buildReviewedSnapshot(old),m=old.manifest;
+ // 공개판 코어만으로는 서로 맞는 과거 한 쌍을 구분할 수 없다.
+ assert.equal(assertPublicSnapshot(snapshot,{asOf:AS_OF,manifest:{snapshotId:m.snapshotId,policyVersion:m.scopePolicyVersion,builtAt:m.builtAt,
+  observedFrom:m.observedFrom,observedTo:m.observedTo,entries:m.entries.map(({id,sha256})=>({id,sha256})),withdrawn:[]}}),true);
+ const ledger=structuredClone(old.ledger);ledger.currentSnapshotId='SYN-SNAP-2';
+ assert.throws(()=>assertPublishable({snapshot,manifest:m,ledger,asOf:AS_OF}),/SNAPSHOT_NOT_CURRENT/);
+ ledger.currentSnapshotId=null;
+ assert.throws(()=>assertPublishable({snapshot,manifest:m,ledger,asOf:AS_OF}),/SNAPSHOT_NOT_CURRENT/);
+ for(const missing of [undefined,null])
+  assert.throws(()=>assertPublishable({snapshot,manifest:m,ledger:missing,asOf:AS_OF}),/ledger UNAVAILABLE/);
+});
+test('철회한 공지는 같은 ID나 같은 원문 주소로 다시 발행할 수 없다',()=>{
+ rejected(f=>withdraw(f.ledger,rows[1]),/entries\[1\] WITHDRAWN/);
+ // 새 ID와 새 검수 기록을 갖춰도 원문이 같으면 거부한다. 주소 표기만 바꾼 경우도 같다.
+ for(const url of ['https://synthetic-example.hufs.ac.kr/notice/002','https://SYNTHETIC-example.hufs.ac.kr/notice/002/#top']){
+  const renamed={...rows[1],id:'SYN-NOTICE-003',sourceUrl:url};
+  rejected(f=>withdraw(f.ledger,rows[1]),/entries\[1\] WITHDRAWN/,[rows[0],renamed]);
+ }
+ // 질의로 구분되는 다른 공지는 막지 않는다.
+ const query=n=>({...rows[1],id:'SYN-NOTICE-Q'+n,sourceUrl:'https://synthetic-example.hufs.ac.kr/view?no='+n+'&board=1'});
+ const other=fixture([query(1)]);withdraw(other.ledger,query(2));
+ assert.equal(buildReviewedSnapshot(other).count,1);
+ rejected(f=>withdraw(f.ledger,{id:'SYN-OLD'},'https://synthetic-example.hufs.ac.kr/view?board=1&no=1'),/WITHDRAWN/,[query(1)]);
+ // 철회분을 뺀 매니페스트는 발행할 수 있다.
+ const rest=fixture([rows[0]]);withdraw(rest.ledger,rows[1]);
+ assert.equal(buildReviewedSnapshot(rest).count,1);
+});
+test('정책판본·권리 판단·허용 필드가 현행 원장과 다르면 거부한다',()=>{
+ rejected(f=>{f.ledger.policy.current='SYN-POLICY-2';},/POLICY_NOT_CURRENT/);
+ // 매니페스트만 새 정책판본으로 바꿔도 권리 판단이 이전 판본이면 막힌다.
+ rejected(f=>{f.ledger.policy.current=f.manifest.scopePolicyVersion='SYN-POLICY-2';},/RIGHTS_NOT_ALLOWED/);
+ for(const status of ['blocked','needs_review'])rejected(f=>{f.ledger.rights[0].status=status;},/RIGHTS_NOT_ALLOWED/);
+ rejected(f=>{f.manifest.entries[0].rightsRecordId='SYN-NONE';},/RIGHTS_NOT_ALLOWED/);
+ rejected(f=>{f.ledger.policy.allowedNoticeFields=NOTICE_FIELDS.filter(x=>x!=='campus');},/FIELD_NOT_ALLOWED/);
+ rejected(f=>{f.ledger.policy.allowedNoticeFields.push('instructor');},/FORBIDDEN_FIELD/);
+});
+test('독립 검수가 없거나 내용·시각이 맞지 않으면 거부한다',()=>{
+ rejected(f=>{f.manifest.entries[0].reviewRecordId='SYN-NONE';},/REVIEW_MISMATCH/);
+ rejected(f=>{f.manifest.entries[0].reviewRecordId='SYN-REVIEW-002';},/REVIEW_MISMATCH/);
+ rejected(f=>{f.ledger.reviews[0].sha256='0'.repeat(64);},/REVIEW_MISMATCH/);
+ rejected(f=>{f.ledger.reviews[0].decision='rejected';},/REVIEW_NOT_APPROVED/);
+ // 승인 뒤 같은 내용을 반려했다면 이전 승인 기록을 가리켜도 쓸 수 없다.
+ rejected(f=>{f.ledger.reviews.push({...review(rows[0],9),decision:'rejected'});},/REVIEW_NOT_APPROVED/);
+ rejected(f=>{f.ledger.reviews[0].reviewedBy='syn-preparer';},/NOT_INDEPENDENT/);
+ rejected(f=>{f.ledger.reviews[0].reviewedAt='2026-12-26T16:59:59+09:00';},/REVIEW_TIME/);
+ rejected(f=>{f.ledger.reviews[0].reviewedAt='2026-12-27T09:00:01+09:00';},/REVIEW_TIME/);
+});
+test('행 누락·변경·미등재와 매니페스트의 출처·필드 불일치를 거부한다',()=>{
+ rejected(f=>{f.rows.pop();},/INCOMPLETE/);
+ rejected(f=>{f.rows[0].title='가상 변경 안내';},/INCOMPLETE/);
+ rejected(f=>{f.rows.push({...rows[0],id:'SYN-NOTICE-009'});},/INCOMPLETE/);
+ rejected(f=>{f.manifest.entries[0].source.url='https://synthetic-example.hufs.ac.kr/notice/999';},/SOURCE_MISMATCH/);
+ rejected(f=>{f.manifest.entries[0].fields=NOTICE_FIELDS.filter(x=>x!=='campus');},/FIELDS_MISMATCH/);
+ rejected(f=>{f.asOf='2026-12-27T08:59:59+09:00';},/BUILT_AFTER_AS_OF|builtAt is after asOf/);
+});
+test('매니페스트와 원장의 형식 오류, 실제 자료 표시, 무효 날짜를 거부한다',()=>{
+ const bad=(check,key,change,rule)=>{const v=fixture()[key];change(v);assert.throws(()=>check(v),rule);};
+ const m=(change,rule)=>bad(checkReviewManifest,'manifest',change,rule),l=(change,rule)=>bad(checkReviewLedger,'ledger',change,rule);
+ for(const f of [m,l]){
+  f(v=>{v.synthetic=false;},/REAL_DATA_DISABLED/);f(v=>{delete v.synthetic;},/MISSING_KEY/);
+  f(v=>{v.body='가상';},/UNKNOWN_KEY/);f(v=>{v.schemaVersion=2;},/SCHEMA_VERSION/);
+ }
+ m(v=>{v.entries[0].fields.push('instructor');},/FORBIDDEN_FIELD/);
+ m(v=>{v.entries[0].fields=['id','title'];},/MISSING_REQUIRED/);
+ m(v=>{v.entries[1].id=v.entries[0].id;},/entries\.id DUPLICATE/);
+ m(v=>{v.entries[1].source.url=v.entries[0].source.url+'/';},/source\.url DUPLICATE/);
+ m(v=>{v.entries[0].source.checkedAt='2026-12-26T18:00:01+09:00';},/CHECKED_OUTSIDE_OBSERVATION/);
+ m(v=>{v.entries[0].source.url='http://synthetic-example.hufs.ac.kr/1';},/INVALID_URL/);
+ m(v=>{v.observedFrom='2026-02-30T00:00:00+09:00';},/INVALID_TIME/);
+ m(v=>{v.observedTo='2026-12-27T09:00:01+09:00';},/TIME_ORDER/);
+ l(v=>{v.revision=0;},/REVISION/);
+ l(v=>{v.reviews[1].id=v.reviews[0].id;},/reviews\.id DUPLICATE/);
+ l(v=>{v.rights.push({...v.rights[0]});},/rights\.id DUPLICATE/);
+ l(v=>{v.rights[0].officialConfirmed=true;},/OFFICIAL_MISMATCH/);
+ l(v=>{withdraw(v,rows[0]);delete v.withdrawals[0].sourceUrl;},/MISSING_KEY/);
+});
+test('원장은 다음 개정으로만 바뀌고 검수·철회 기록과 막은 권리를 되돌리지 못한다',()=>{
+ const previous=fixture().ledger;withdraw(previous,rows[1]);
+ const next=change=>{const v=structuredClone(previous);v.revision++;change(v);return v;};
+ assert.equal(assertLedgerUpdate(previous,next(v=>withdraw(v,rows[0]))),true);
+ assert.equal(assertLedgerUpdate(previous,next(v=>{v.rights[0].status='blocked';})),true);
+ assert.throws(()=>assertLedgerUpdate(previous,next(v=>{v.withdrawals=[];})),/withdrawals HISTORY_CHANGED/);
+ assert.throws(()=>assertLedgerUpdate(previous,next(v=>{v.withdrawals[0].sourceUrl='https://synthetic-example.hufs.ac.kr/other';})),/withdrawals HISTORY_CHANGED/);
+ assert.throws(()=>assertLedgerUpdate(previous,next(v=>{v.reviews.reverse();})),/reviews HISTORY_CHANGED/);
+ assert.throws(()=>assertLedgerUpdate(previous,next(v=>{v.rights=[];})),/rights HISTORY_CHANGED/);
+ assert.throws(()=>assertLedgerUpdate(previous,previous),/REVISION_NOT_NEXT/);
+ assert.throws(()=>assertLedgerUpdate(undefined,previous),/UNAVAILABLE/);
+ const blocked=next(v=>{v.rights[0].status='blocked';}),reopened=structuredClone(blocked);
+ reopened.revision++;reopened.rights[0].status='allowed_candidate';
+ assert.throws(()=>assertLedgerUpdate(blocked,reopened),/REOPENED/);
+});
+test('매니페스트와 원장의 각 값은 정해진 형식만 받는다',()=>{
+ const cases={
+  manifest:[checkReviewManifest,[['snapshotId','INVALID_ID'],['scopePolicyVersion','INVALID_ID'],['entries','NOT_LIST'],['entries.0','NOT_OBJECT'],
+   ['entries.0.id','INVALID_ID'],['entries.0.sha256','INVALID_SHA256'],['entries.0.rightsRecordId','INVALID_ID'],['entries.0.reviewRecordId','INVALID_ID']]],
+  ledger:[checkReviewLedger,[['policy.current','INVALID_ID'],['currentSnapshotId','INVALID_ID'],['rights.0.id','INVALID_ID'],['rights.0.scopePolicyVersion','INVALID_ID'],
+   ['rights.0.sourceKind','SOURCE_KIND'],['rights.0.scope','SCOPE'],['rights.0.status','STATUS'],['reviews.0.sha256','INVALID_SHA256'],['reviews.0.reviewedAt','INVALID_TIME'],
+   ['reviews.0.decision','DECISION'],['withdrawals.0.entryId','INVALID_ID'],['withdrawals.0.reason','INVALID_ID'],['withdrawals.0.sourceUrl','INVALID_URL'],
+   ['withdrawals.0.withdrawnAt','INVALID_TIME']]],
+ };
+ for(const [key,[check,paths]] of Object.entries(cases))for(const [path,rule] of paths){
+  const value=fixture()[key];if(key==='ledger')withdraw(value,rows[1]);
+  const steps=path.split('.'),last=steps.pop();
+  // 공백만 있는 문자열은 ID·해시·시각·주소·목록 어느 쪽으로도 쓸 수 없다.
+  steps.reduce((at,step)=>at[step],value)[last]=' ';
+  assert.throws(()=>check(value),new RegExp(rule+'$'),key+'.'+path);
+ }
+ const repeated=fixture().manifest;repeated.entries[0].fields.push('title');
+ assert.throws(()=>checkReviewManifest(repeated),/fields DUPLICATE/);
+});
+test('발행 관문은 만들어진 공개판의 내용·종류·기준 시각도 다시 검사한다',()=>{
+ const f=fixture(),snapshot=buildReviewedSnapshot(f);
+ const publish=(changed,asOf=AS_OF,g=f)=>assertPublishable({snapshot:changed,manifest:g.manifest,ledger:g.ledger,asOf});
+ assert.equal(publish(snapshot),true);
+ assert.throws(()=>publish({...snapshot,rows:[{...snapshot.rows[0],title:'가상 변조 안내'},snapshot.rows[1]]}),/Public snapshot rejected/);
+ assert.throws(()=>publish({...snapshot,rows:[snapshot.rows[0]],count:1}),/Public snapshot rejected/);
+ assert.throws(()=>publish(snapshot,'2026-12-27T08:59:59+09:00'),/BUILT_AFTER_AS_OF/);
+ const empty=fixture([]);
+ assert.throws(()=>publish({...buildReviewedSnapshot(empty),kind:'course'},AS_OF,empty),/snapshot KIND/);
+});
+test('오류 메시지에 입력값을 넣지 않는다',()=>{
+ const secret='가상비밀값123';
+ for(const change of [f=>{f.manifest[secret]=1;},f=>{f.manifest.entries[0].source.url=secret;},f=>{f.manifest.builtAt=secret;},f=>{f.ledger.reviews[0].reviewedBy=secret;}]){
+  const f=fixture();change(f);
+  assert.throws(()=>buildReviewedSnapshot(f),e=>e instanceof RangeError&&!e.message.includes(secret));
+ }
+});
