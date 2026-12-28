@@ -10,14 +10,14 @@
  * 오류에는 위치와 규칙만 남기고 입력값은 넣지 않습니다.
  */
 import {assertPublicSnapshot,buildPublicSnapshot,isoTimeMs,metadataRowSha256} from './public-snapshot.mjs';
-import {canonicalJson} from '../campus-assist/content-hash.js';
+import {canonicalJson,sha256Hex} from '../campus-assist/content-hash.js';
 
 /** @typedef {{id:string,sha256:string,fields:string[],source:{url:string,checkedAt:string},rightsRecordId:string,reviewRecordId:string}} ReviewEntry */
-/** @typedef {{schemaVersion:1,synthetic:true,snapshotId:string,scopePolicyVersion:string,observedFrom:string,observedTo:string,builtAt:string,entries:ReviewEntry[]}} ReviewManifest */
+/** @typedef {{schemaVersion:1,synthetic:true,snapshotId:string,scopePolicyVersion:string,observedFrom:string,observedTo:string,builtAt:string,expiresAt:string,entries:ReviewEntry[]}} ReviewManifest */
 /** @typedef {{id:string,scopePolicyVersion:string,sourceKind:string,officialConfirmed:boolean,scope:string,status:string}} RightsRecord */
 /** @typedef {{id:string,entryId:string,sha256:string,preparedBy:string,reviewedBy:string,reviewedAt:string,decision:string}} ReviewRecord */
 /** @typedef {{entryId:string,sourceUrl:string,reason:string,withdrawnAt:string}} Withdrawal */
-/** @typedef {{schemaVersion:1,synthetic:true,revision:number,policy:{current:string,allowedNoticeFields:string[]},currentSnapshotId:string|null,rights:RightsRecord[],reviews:ReviewRecord[],withdrawals:Withdrawal[]}} ReviewLedger */
+/** @typedef {{schemaVersion:1,synthetic:true,revision:number,policy:{current:string,allowedNoticeFields:string[]},currentSnapshotId:string|null,currentManifestSha256:string|null,rights:RightsRecord[],reviews:ReviewRecord[],withdrawals:Withdrawal[]}} ReviewLedger */
 
 /** 공지 최소 메타데이터의 전체 필드. 정책이 바뀌어도 원장만으로 이 목록을 넓힐 수 없습니다. */
 export const NOTICE_FIELDS=Object.freeze(['id','title','publishedDate','category','campus','sourceUrl']);
@@ -81,12 +81,12 @@ function sourceKey(raw,at){
  * @param {unknown} raw @returns {ReviewManifest}
  */
 export function checkReviewManifest(raw){
-  const m=record(raw,['schemaVersion','synthetic','snapshotId','scopePolicyVersion','observedFrom','observedTo','builtAt','entries'],'manifest');
+  const m=record(raw,['schemaVersion','synthetic','snapshotId','scopePolicyVersion','observedFrom','observedTo','builtAt','expiresAt','entries'],'manifest');
   need(m.schemaVersion===1,'manifest SCHEMA_VERSION');
   need(m.synthetic===true,'manifest REAL_DATA_DISABLED');
   id(m.snapshotId,'manifest.snapshotId');id(m.scopePolicyVersion,'manifest.scopePolicyVersion');
   const from=time(m.observedFrom,'manifest.observedFrom'),to=time(m.observedTo,'manifest.observedTo'),built=time(m.builtAt,'manifest.builtAt');
-  need(from<=to&&to<=built,'manifest TIME_ORDER');
+  need(from<=to&&to<=built&&built<time(m.expiresAt,'manifest.expiresAt'),'manifest TIME_ORDER');
   const entries=list(m.entries,'manifest.entries');
   const urls=entries.map((raw,i)=>{
     const at='manifest.entries['+i+']';
@@ -104,17 +104,28 @@ export function checkReviewManifest(raw){
   return /** @type {ReviewManifest} */(m);
 }
 
+/**
+ * 원장에 승인 판본으로 적는 매니페스트 전체의 해시입니다. 키 순서와 무관하지만 항목·필드 배열의 순서는 구분합니다.
+ * @param {unknown} raw @returns {string}
+ */
+export function reviewManifestSha256(raw){
+  return sha256Hex(canonicalJson(checkReviewManifest(raw)));
+}
+
 /** 검수 원장의 형식을 검사합니다. 원장이 없으면 거부합니다. @param {unknown} raw @returns {ReviewLedger} */
 export function checkReviewLedger(raw){
   need(raw!==undefined&&raw!==null,'ledger UNAVAILABLE');
-  const l=record(raw,['schemaVersion','synthetic','revision','policy','currentSnapshotId','rights','reviews','withdrawals'],'ledger');
+  const l=record(raw,['schemaVersion','synthetic','revision','policy','currentSnapshotId','currentManifestSha256','rights','reviews','withdrawals'],'ledger');
   need(l.schemaVersion===1,'ledger SCHEMA_VERSION');
   need(l.synthetic===true,'ledger REAL_DATA_DISABLED');
   need(Number.isSafeInteger(l.revision)&&l.revision>=1,'ledger REVISION');
   const policy=record(l.policy,['current','allowedNoticeFields'],'ledger.policy');
   id(policy.current,'ledger.policy.current');fields(policy.allowedNoticeFields,'ledger.policy.allowedNoticeFields');
   // null은 발행할 판본이 없다는 뜻이며 긴급 중단 때도 씁니다.
-  if(l.currentSnapshotId!==null)id(l.currentSnapshotId,'ledger.currentSnapshotId');
+  need((l.currentSnapshotId===null)===(l.currentManifestSha256===null),'ledger CURRENT_INCOMPLETE');
+  if(l.currentSnapshotId!==null){
+    id(l.currentSnapshotId,'ledger.currentSnapshotId');sha(l.currentManifestSha256,'ledger.currentManifestSha256');
+  }
   for(const [i,raw] of list(l.rights,'ledger.rights').entries()){
     const at='ledger.rights['+i+']';
     const r=record(raw,['id','scopePolicyVersion','sourceKind','officialConfirmed','scope','status'],at);
@@ -151,6 +162,8 @@ export function checkReviewLedger(raw){
 export function assertLedgerUpdate(previousRaw,nextRaw){
   const previous=checkReviewLedger(previousRaw),next=checkReviewLedger(nextRaw);
   need(next.revision===previous.revision+1,'ledger REVISION_NOT_NEXT');
+  // 내용이 바뀐 매니페스트는 새 판본 ID로 승인합니다.
+  need(next.currentSnapshotId!==previous.currentSnapshotId||next.currentManifestSha256===previous.currentManifestSha256,'ledger SNAPSHOT_ID_REUSED');
   for(const key of /** @type {const} */(['reviews','withdrawals']))
     need(canonicalJson(next[key].slice(0,previous[key].length))===canonicalJson(previous[key]),'ledger.'+key+' HISTORY_CHANGED');
   for(const old of previous.rights){
@@ -206,6 +219,9 @@ function snapshotManifest(m,l){
 export function assertPublishable({snapshot,manifest,ledger,asOf}){
   const l=checkReviewLedger(ledger),m=checkReviewManifest(manifest);
   need(m.snapshotId===l.currentSnapshotId,'manifest SNAPSHOT_NOT_CURRENT');
+  // 판본 ID가 같아도 승인한 매니페스트에서 행을 빼거나 출처·시각을 바꾸면 거부합니다.
+  need(reviewManifestSha256(m)===l.currentManifestSha256,'manifest NOT_APPROVED_CONTENT');
+  need(time(asOf,'asOf')<time(m.expiresAt,'manifest.expiresAt'),'manifest EXPIRED');
   checkAgainstLedger(m,l,time(asOf,'asOf'));
   assertPublicSnapshot(snapshot,{asOf,manifest:snapshotManifest(m,l)});
   const s=/** @type {{kind:string,rows:Record<string,string>[]}} */(snapshot);
@@ -233,11 +249,11 @@ export function buildReviewedSnapshot({rows,manifest,ledger,asOf}){
 
 /**
  * 공지 행과 검수 원장으로 매니페스트를 만듭니다. 정책판본은 원장의 현행 값, 검수 기록은 같은 내용의 마지막 승인만 씁니다.
- * 만든 뒤 원장의 currentSnapshotId를 새 판본으로 갱신해야 발행 관문을 통과합니다.
- * @param {{snapshotId:string,observedFrom:string,observedTo:string,builtAt:string,items:{row:Record<string,string>,checkedAt:string,rightsRecordId:string}[],ledger:unknown}} input
+ * 만든 뒤 원장의 currentSnapshotId와 currentManifestSha256을 새 판본으로 갱신해야 발행 관문을 통과합니다.
+ * @param {{snapshotId:string,observedFrom:string,observedTo:string,builtAt:string,expiresAt:string,items:{row:Record<string,string>,checkedAt:string,rightsRecordId:string}[],ledger:unknown}} input
  * @returns {ReviewManifest}
  */
-export function buildReviewManifest({snapshotId,observedFrom,observedTo,builtAt,items,ledger}){
+export function buildReviewManifest({snapshotId,observedFrom,observedTo,builtAt,expiresAt,items,ledger}){
   const l=checkReviewLedger(ledger),latest=latestReviews(l);
   const entries=list(items,'items').map((raw,i)=>{
     const at='items['+i+']';
@@ -247,7 +263,7 @@ export function buildReviewManifest({snapshotId,observedFrom,observedTo,builtAt,
     need(review?.decision==='approved',at+' REVIEW_NOT_APPROVED');
     return {id:row.id,sha256,fields:Object.keys(row).sort(),source:{url:row.sourceUrl,checkedAt},rightsRecordId,reviewRecordId:review.id};
   }).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
-  const m=checkReviewManifest({schemaVersion:1,synthetic:true,snapshotId,scopePolicyVersion:l.policy.current,observedFrom,observedTo,builtAt,entries});
+  const m=checkReviewManifest({schemaVersion:1,synthetic:true,snapshotId,scopePolicyVersion:l.policy.current,observedFrom,observedTo,builtAt,expiresAt,entries});
   checkAgainstLedger(m,l,time(m.builtAt,'manifest.builtAt'));
   // 금지 제목·출처 도메인 등 행 규칙은 공개판 코어의 기존 검사를 그대로 씁니다.
   buildPublicSnapshot({kind:'notice',rows:items.map(item=>item.row),manifest:snapshotManifest(m,l),asOf:m.builtAt});

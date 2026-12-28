@@ -1,11 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {assertLedgerUpdate,assertPublishable,assertPublishableFromSource,buildReviewManifest,buildReviewedSnapshot,checkReviewLedger,checkReviewManifest,NOTICE_FIELDS}
+import {assertLedgerUpdate,assertPublishable,assertPublishableFromSource,buildReviewManifest,buildReviewedSnapshot,checkReviewLedger,checkReviewManifest,NOTICE_FIELDS,
+ reviewManifestSha256}
   from '../js/academic/core/public-data/review-gate.mjs';
 import {assertPublicSnapshot,metadataRowSha256} from '../js/academic/core/public-data/public-snapshot.mjs';
 import {searchMetadata} from '../js/academic/core/search/metadata-search.mjs';
 
-// #42 발행 관문. 공지·검수·권리 기록과 주소는 모두 가상 자료입니다. 이슈에 공유한 합성 예시와 같은 값입니다.
+// #42 발행 관문. 공지·검수·권리 기록과 주소는 모두 가상 자료입니다. 행은 이슈에 공유한 합성 예시와 같습니다.
 const AS_OF='2026-12-27T12:00:00+09:00';
 const rows=[
  {id:'SYN-NOTICE-001',title:'가상 수강신청 일정 안내',publishedDate:'2026-12-01',category:'COURSE',campus:'SEOUL',sourceUrl:'https://synthetic-example.hufs.ac.kr/notice/001'},
@@ -15,17 +16,24 @@ const entry=(row,n)=>({id:row.id,sha256:metadataRowSha256(row),fields:Object.key
  source:{url:row.sourceUrl,checkedAt:'2026-12-26T17:00:00+09:00'},rightsRecordId:'SYN-RIGHTS-1',reviewRecordId:'SYN-REVIEW-00'+n});
 const review=(row,n)=>({id:'SYN-REVIEW-00'+n,entryId:row.id,sha256:metadataRowSha256(row),preparedBy:'SYN-PREPARER',reviewedBy:'SYN-REVIEWER',
  reviewedAt:'2026-12-26T19:00:00+09:00',decision:'approved'});
+/** 원장이 지금의 매니페스트를 승인한 상태로 맞춘다. */
+const approve=f=>{f.ledger.currentSnapshotId=f.manifest.snapshotId;f.ledger.currentManifestSha256=reviewManifestSha256(f.manifest);return f;};
 /** 매번 새 객체를 만들어 시험끼리 값을 공유하지 않는다. */
-const fixture=(listed=rows)=>({
+const fixture=(listed=rows)=>approve({
  rows:structuredClone(listed),asOf:AS_OF,
  manifest:{schemaVersion:1,synthetic:true,snapshotId:'SYN-SNAP-1',scopePolicyVersion:'SYN-POLICY-1',observedFrom:'2026-12-01T00:00:00+09:00',
-  observedTo:'2026-12-26T18:00:00+09:00',builtAt:'2026-12-27T09:00:00+09:00',entries:listed.map((r,i)=>entry(r,i+1))},
- ledger:{schemaVersion:1,synthetic:true,revision:1,policy:{current:'SYN-POLICY-1',allowedNoticeFields:[...NOTICE_FIELDS]},currentSnapshotId:'SYN-SNAP-1',
+  observedTo:'2026-12-26T18:00:00+09:00',builtAt:'2026-12-27T09:00:00+09:00',expiresAt:'2027-01-03T09:00:00+09:00',entries:listed.map((r,i)=>entry(r,i+1))},
+ ledger:{schemaVersion:1,synthetic:true,revision:1,policy:{current:'SYN-POLICY-1',allowedNoticeFields:[...NOTICE_FIELDS]},currentSnapshotId:null,currentManifestSha256:null,
   rights:[{id:'SYN-RIGHTS-1',scopePolicyVersion:'SYN-POLICY-1',sourceKind:'staff_email',officialConfirmed:false,scope:'공지 메타데이터 후보',status:'allowed_candidate'}],
   reviews:listed.map((r,i)=>review(r,i+1)),withdrawals:[]},
 });
 const withdraw=(ledger,row,sourceUrl=row.sourceUrl)=>ledger.withdrawals.push({entryId:row.id,sourceUrl,reason:'SYNTHETIC_TEST',withdrawnAt:'2026-12-27T10:00:00+09:00'});
-const rejected=(change,rule,listed)=>{const f=fixture(listed);change(f);assert.throws(()=>buildReviewedSnapshot(f),rule);};
+/** 매니페스트를 바꾼 시험은 바뀐 내용이 승인된 것으로 두어, 해시 대조가 아닌 각 규칙이 막는지 확인한다. */
+const rejected=(change,rule,listed)=>{
+ const f=fixture(listed),before=JSON.stringify(f.manifest);change(f);
+ if(JSON.stringify(f.manifest)!==before)approve(f);
+ assert.throws(()=>buildReviewedSnapshot(f),rule);
+};
 
 test('검수된 두 건은 입력 순서와 무관하게 같은 공개판이 되고 검색된다',()=>{
  assert.deepEqual(rows.map(metadataRowSha256),['9f9ae89959cb0c652a37b36f1aa616f459c5dd6c3fdfc7c0e02a85d07389e4bf','e78cdbbee0bb1f296796f4015ded5eb7a03f8d1b012f16c337217166f40b25ea']);
@@ -43,10 +51,32 @@ test('과거 공개판과 과거 매니페스트를 함께 되돌려도 최신 �
   observedFrom:m.observedFrom,observedTo:m.observedTo,entries:m.entries.map(({id,sha256})=>({id,sha256})),withdrawn:[]}}),true);
  const ledger=structuredClone(old.ledger);ledger.currentSnapshotId='SYN-SNAP-2';
  assert.throws(()=>assertPublishable({snapshot,manifest:m,ledger,asOf:AS_OF}),/SNAPSHOT_NOT_CURRENT/);
- ledger.currentSnapshotId=null;
+ ledger.currentSnapshotId=ledger.currentManifestSha256=null;
  assert.throws(()=>assertPublishable({snapshot,manifest:m,ledger,asOf:AS_OF}),/SNAPSHOT_NOT_CURRENT/);
  for(const missing of [undefined,null])
   assert.throws(()=>assertPublishable({snapshot,manifest:m,ledger:missing,asOf:AS_OF}),/ledger UNAVAILABLE/);
+});
+test('같은 판본 ID로 매니페스트의 행을 빼거나 필드를 바꾸면 거부한다',()=>{
+ // #152 리뷰 재현: 매니페스트와 공개판에서 같은 행을 함께 빼면 남은 행의 검수 기록은 모두 맞는다.
+ const approved=fixture(),reduced=approve(fixture([rows[0]])),snapshot=buildReviewedSnapshot(reduced);
+ assert.equal(reduced.manifest.snapshotId,approved.manifest.snapshotId);
+ assert.throws(()=>assertPublishable({snapshot,manifest:reduced.manifest,ledger:approved.ledger,asOf:AS_OF}),/NOT_APPROVED_CONTENT/);
+ for(const change of [m=>{m.entries.pop();},m=>{m.entries.reverse();},m=>{m.entries[0].source.checkedAt='2026-12-26T16:00:00+09:00';},
+  m=>{m.entries[0].source.url+='?x=1';},m=>{m.observedFrom='2026-12-02T00:00:00+09:00';},m=>{m.observedTo='2026-12-26T17:30:00+09:00';},
+  m=>{m.builtAt='2026-12-27T09:30:00+09:00';},m=>{m.expiresAt='2027-12-31T00:00:00+09:00';}]){
+  const f=fixture();change(f.manifest);
+  f.rows=f.rows.filter(row=>f.manifest.entries.some(e=>e.id===row.id));
+  assert.throws(()=>buildReviewedSnapshot(f),/NOT_APPROVED_CONTENT/,String(change));
+ }
+ // 키 순서만 다른 같은 매니페스트는 그대로 통과한다.
+ const f=fixture();f.manifest=Object.fromEntries(Object.entries(f.manifest).reverse());
+ assert.equal(buildReviewedSnapshot(f).count,2);
+});
+test('만료 시각에 도달했거나 지난 매니페스트는 발행하지 않는다',()=>{
+ const at=asOf=>buildReviewedSnapshot({...fixture(),asOf});
+ assert.equal(at('2027-01-03T08:59:59+09:00').count,2);
+ // 시간대 표기가 달라도 같은 시각이면 만료로 본다.
+ for(const asOf of ['2027-01-03T09:00:00+09:00','2027-01-03T00:00:00Z','2027-01-03T09:00:01+09:00'])assert.throws(()=>at(asOf),/manifest EXPIRED/,asOf);
 });
 test('철회한 공지는 같은 ID나 같은 원문 주소로 다시 발행할 수 없다',()=>{
  rejected(f=>withdraw(f.ledger,rows[1]),/entries\[1\] WITHDRAWN/);
@@ -107,6 +137,11 @@ test('매니페스트와 원장의 형식 오류, 실제 자료 표시, 무효 �
  m(v=>{v.entries[0].source.url='http://synthetic-example.hufs.ac.kr/1';},/INVALID_URL/);
  m(v=>{v.observedFrom='2026-02-30T00:00:00+09:00';},/INVALID_TIME/);
  m(v=>{v.observedTo='2026-12-27T09:00:01+09:00';},/TIME_ORDER/);
+ m(v=>{v.expiresAt=v.builtAt;},/TIME_ORDER/);
+ m(v=>{v.expiresAt='2027-02-29T00:00:00+09:00';},/expiresAt INVALID_TIME/);
+ m(v=>{delete v.expiresAt;},/MISSING_KEY/);
+ l(v=>{v.currentManifestSha256=null;},/CURRENT_INCOMPLETE/);
+ l(v=>{v.currentSnapshotId=null;},/CURRENT_INCOMPLETE/);
  l(v=>{v.revision=0;},/REVISION/);
  l(v=>{v.reviews[1].id=v.reviews[0].id;},/reviews\.id DUPLICATE/);
  l(v=>{v.rights.push({...v.rights[0]});},/rights\.id DUPLICATE/);
@@ -124,6 +159,8 @@ test('원장은 다음 개정으로만 바뀌고 검수·철회 기록과 막은
  assert.throws(()=>assertLedgerUpdate(previous,next(v=>{v.rights=[];})),/rights HISTORY_CHANGED/);
  assert.throws(()=>assertLedgerUpdate(previous,previous),/REVISION_NOT_NEXT/);
  assert.throws(()=>assertLedgerUpdate(undefined,previous),/UNAVAILABLE/);
+ assert.throws(()=>assertLedgerUpdate(previous,next(v=>{v.currentManifestSha256='0'.repeat(64);})),/SNAPSHOT_ID_REUSED/);
+ assert.equal(assertLedgerUpdate(previous,next(v=>{v.currentSnapshotId='SYN-SNAP-2';v.currentManifestSha256='0'.repeat(64);})),true);
  const blocked=next(v=>{v.rights[0].status='blocked';}),reopened=structuredClone(blocked);
  reopened.revision++;reopened.rights[0].status='allowed_candidate';
  assert.throws(()=>assertLedgerUpdate(blocked,reopened),/REOPENED/);
@@ -132,7 +169,7 @@ test('매니페스트와 원장의 각 값은 정해진 형식만 받는다',()=
  const cases={
   manifest:[checkReviewManifest,[['snapshotId','INVALID_ID'],['scopePolicyVersion','INVALID_ID'],['entries','NOT_LIST'],['entries.0','NOT_OBJECT'],
    ['entries.0.id','INVALID_ID'],['entries.0.sha256','INVALID_SHA256'],['entries.0.rightsRecordId','INVALID_ID'],['entries.0.reviewRecordId','INVALID_ID']]],
-  ledger:[checkReviewLedger,[['policy.current','INVALID_ID'],['currentSnapshotId','INVALID_ID'],['rights.0.id','INVALID_ID'],['rights.0.scopePolicyVersion','INVALID_ID'],
+  ledger:[checkReviewLedger,[['policy.current','INVALID_ID'],['currentSnapshotId','INVALID_ID'],['currentManifestSha256','INVALID_SHA256'],['rights.0.id','INVALID_ID'],['rights.0.scopePolicyVersion','INVALID_ID'],
    ['rights.0.sourceKind','SOURCE_KIND'],['rights.0.scope','SCOPE'],['rights.0.status','STATUS'],['reviews.0.sha256','INVALID_SHA256'],['reviews.0.reviewedAt','INVALID_TIME'],
    ['reviews.0.decision','DECISION'],['withdrawals.0.entryId','INVALID_ID'],['withdrawals.0.reason','INVALID_ID'],['withdrawals.0.sourceUrl','INVALID_URL'],
    ['withdrawals.0.withdrawnAt','INVALID_TIME']]],
@@ -158,8 +195,8 @@ test('발행 관문은 만들어진 공개판의 내용·종류·기준 시각�
  assert.throws(()=>publish({...buildReviewedSnapshot(empty),kind:'course'},AS_OF,empty),/snapshot KIND/);
 });
 test('원장에서 매니페스트를 만들고 원장이 새 판본을 가리킬 때만 발행된다',()=>{
- const f=fixture();f.ledger.currentSnapshotId=null;
- const input=()=>({snapshotId:'SYN-SNAP-2',observedFrom:f.manifest.observedFrom,observedTo:f.manifest.observedTo,builtAt:f.manifest.builtAt,
+ const f=fixture();f.ledger.currentSnapshotId=f.ledger.currentManifestSha256=null;
+ const input=()=>({snapshotId:'SYN-SNAP-2',observedFrom:f.manifest.observedFrom,observedTo:f.manifest.observedTo,builtAt:f.manifest.builtAt,expiresAt:f.manifest.expiresAt,
   items:rows.map(row=>({row:{...row},checkedAt:'2026-12-26T17:00:00+09:00',rightsRecordId:'SYN-RIGHTS-1'})),ledger:structuredClone(f.ledger)});
  const manifest=buildReviewManifest(input());
  assert.equal(manifest.scopePolicyVersion,'SYN-POLICY-1');
@@ -168,7 +205,7 @@ test('원장에서 매니페스트를 만들고 원장이 새 판본을 가리�
  const reversed=input();reversed.items.reverse();
  assert.deepEqual(buildReviewManifest(reversed),manifest);
  assert.throws(()=>buildReviewedSnapshot({rows,manifest,ledger:f.ledger,asOf:AS_OF}),/SNAPSHOT_NOT_CURRENT/);
- assert.equal(buildReviewedSnapshot({rows,manifest,ledger:{...f.ledger,currentSnapshotId:'SYN-SNAP-2'},asOf:AS_OF}).count,2);
+ assert.equal(buildReviewedSnapshot({rows,manifest,ledger:{...f.ledger,currentSnapshotId:'SYN-SNAP-2',currentManifestSha256:reviewManifestSha256(manifest)},asOf:AS_OF}).count,2);
  const fails=(change,rule)=>{const v=input();change(v);assert.throws(()=>buildReviewManifest(v),rule);};
  fails(v=>{v.items[0].row.title='가상 변경 안내';},/items\[0\] REVIEW_NOT_APPROVED/);
  fails(v=>{v.ledger.reviews.push({...review(rows[0],9),decision:'rejected'});},/REVIEW_NOT_APPROVED/);
