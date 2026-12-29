@@ -13,6 +13,7 @@
 | 이의상 | #150과 #156의 화면·성능 독립 검토. #157은 #150 병합 후 main으로 기준 변경과 변경 범위를 확인 | 최신 SHA의 독립 리뷰, 화면·계산 동등성 및 CI. [#150](https://github.com/ot4562-glitch/Hanmo_develop/pull/150) · [#156](https://github.com/ot4562-glitch/Hanmo_develop/pull/156) · [#157](https://github.com/ot4562-glitch/Hanmo_develop/pull/157) |
 | 이의상 | #158의 달력 번들 축소 검토. #155 병합 뒤 기준을 main으로 바꾸고 동일 범위·CI 확인 | 서울 기준 윤일·월 이동과 번들 측정값. [#158](https://github.com/ot4562-glitch/Hanmo_develop/pull/158) · [#58](https://github.com/ot4562-glitch/Hanmo_develop/issues/58#issuecomment-8176548507) |
 | 김채윤 | #155에서 브라우저 저장소가 차단된 상태의 모의연습 → 학사 정보 이동 검토 | 최신 SHA의 독립 리뷰와 CI. [#155](https://github.com/ot4562-glitch/Hanmo_develop/pull/155) |
+| 김채윤 | #159에서 PC 판정 스크립트의 UTF-8 순서와 저장소 하위 경로의 모바일 표시 검토 | Chrome·Edge 화면 동등성, 첫 로딩 측정, 최신 SHA의 독립 리뷰와 CI. [#159](https://github.com/ot4562-glitch/Hanmo_develop/pull/159) |
 | 심민성 | 합성 원장 → 공개판 → 검색 → 공지 화면 검증 완료. #154 병합 뒤 실제 연결의 선행 조건을 #41·#42·#126에서 확인 | [#39 합성 브라우저 결과](https://github.com/ot4562-glitch/Hanmo_develop/issues/39#issuecomment-8176394378). 운영 CDN·DB와 접근성 실기기는 별도 증거 필요. |
 
 내정보 저장·삭제 검증은 #149 병합 후 [#45](https://github.com/ot4562-glitch/Hanmo_develop/issues/45)를 완료했습니다. 합성 매니페스트 관문 [#152](https://github.com/ot4562-glitch/Hanmo_develop/pull/152)과 로컬 미리보기 복원 회귀 [#153](https://github.com/ot4562-glitch/Hanmo_develop/pull/153)은 병합됐습니다. 원격 원장, 운영 CDN·DB·색인 철회, 실제 학사자료 연결은 계속 추적합니다.
