@@ -48,7 +48,7 @@
 | 담당 | 확인할 산출물 |
 |---|---|
 | 김채윤 | 공지 두 건의 합성 DTO와 검수 매니페스트. 출처·권리·독립 검수 기록의 위치, `scopePolicyVersion`의 현재 판본을 확인하는 위치, 철회 기록이 보존되는 위치를 명시합니다. [#42](https://github.com/ot4562-glitch/Hanmo_develop/issues/42) |
-| 이의상 | 같은 합성 행을 `metadataRowSha256()`으로 대조하고, 검수 매니페스트를 현재 공개판 검사의 입력인 `snapshotId`, `policyVersion`, `builtAt`, `observedFrom`, `observedTo`, `entries[{id, sha256}]`, `withdrawn[]`으로 매핑합니다. 합성 검색에는 검사를 통과한 행만 전달합니다. [#44](https://github.com/ot4562-glitch/Hanmo_develop/issues/44) |
+| 이의상 | 같은 합성 행을 `metadataRowSha256()`으로 대조하고, 검수 매니페스트를 현재 공개판 검사의 입력인 `snapshotId`, `policyVersion`, `builtAt`, `observedFrom`, `observedTo`, `entries[{id, sha256}]`, `withdrawn[]`으로 매핑합니다. `reviewed-notice-reader.mjs`는 category를 화면 type으로 투영하고 검사를 통과한 행만 검색 DTO로 전달합니다. 실제 reader 활성화는 보류합니다. [#44](https://github.com/ot4562-glitch/Hanmo_develop/issues/44) |
 | 심민성 | 연동 후 공지 화면의 미연결·빈 결과·오류·철회 동작을 합성 입력으로 검증하고, 학생 화면 인수와 정적 배포·복구 검증 결과를 기록합니다. [#39](https://github.com/ot4562-glitch/Hanmo_develop/issues/39) · [#57](https://github.com/ot4562-glitch/Hanmo_develop/issues/57) · [#126](https://github.com/ot4562-glitch/Hanmo_develop/issues/126) |
 
 현재 코어는 행이 빠지면 `PARTIAL`을 반환하고 공개판을 만들지 않습니다. 현재 매니페스트에서 철회된 행이 남아 있는 공개판과 정책판본이 다른 공개판도 거부합니다. 과거 공개판과 그에 대응하는 과거 매니페스트를 함께 주면 형식 검사를 통과할 수 있으므로, 발행 경로는 복원 대상과 별도로 관리하는 최신 검수 매니페스트·정책판본·철회 기록을 읽어야 합니다. 세 정보를 확인할 수 없거나 과거 판본이면 발행을 차단하는 합성 인수 검사가 필요합니다. [공개판 검사 코드](../js/academic/core/public-data/public-snapshot.mjs) · [현재 회귀 테스트](../tests/public-snapshot.test.mjs)
