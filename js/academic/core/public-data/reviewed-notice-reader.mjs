@@ -8,13 +8,12 @@
  * 화면 계약은 공개 메타데이터의 category를 student-notices.js가 소비하는 type으로
  * 투영합니다. category 자체를 바꾸거나 원문을 복제하지 않습니다.
  */
-import {assertPublicSnapshot,metadataRowSha256} from './public-snapshot.mjs';
+import {assertPublicSnapshot,isoTimeMs} from './public-snapshot.mjs';
 import {searchMetadata} from '../search/metadata-search.mjs';
 
 const ID=/^[A-Za-z0-9_.:-]{1,120}$/;
 const SHA=/^[0-9a-f]{64}$/;
 const REQUIRED=['id','title','publishedDate','category','campus','sourceUrl'];
-const TYPES=new Set(['MAJOR','COURSE','GRAD','OTHER']);
 
 function need(ok,rule){if(!ok)throw new RangeError('Notice reader rejected: '+rule);}
 function id(value,at){need(typeof value==='string'&&ID.test(value),at+' INVALID_ID');}
@@ -50,7 +49,6 @@ export function mapReviewManifestToSnapshotManifest(manifest,withdrawals){
     return entry.entryId;
   });
   need(new Set(entries.map(entry=>entry.id)).size===entries.length,'manifest.entries DUPLICATE');
-  need(new Set(withdrawn).size===withdrawn.length,'withdrawals DUPLICATE');
   return {
     snapshotId:manifest.snapshotId,
     policyVersion:manifest.scopePolicyVersion,
@@ -58,7 +56,7 @@ export function mapReviewManifestToSnapshotManifest(manifest,withdrawals){
     observedFrom:manifest.observedFrom,
     observedTo:manifest.observedTo,
     entries,
-    withdrawn,
+    withdrawn:[...new Set(withdrawn)],
   };
 }
 
@@ -66,9 +64,9 @@ export function mapReviewManifestToSnapshotManifest(manifest,withdrawals){
 export function projectNoticeType(category){
   need(typeof category==='string'&&category.length<=100,'category INVALID');
   const normalized=category.toUpperCase();
+  if(normalized.includes('GRAD')||normalized.includes('GRADE')||normalized.includes('CREDIT'))return 'GRAD';
   if(normalized.includes('MAJOR'))return 'MAJOR';
-  if(normalized.includes('COURSE'))return 'COURSE';
-  if(normalized.includes('GRAD')||normalized.includes('GRADE'))return 'GRAD';
+  if(normalized.includes('COURSE')||normalized.includes('CLASS'))return 'COURSE';
   return 'OTHER';
 }
 
@@ -79,24 +77,23 @@ export function projectNoticeType(category){
 export function searchReviewedNotices({snapshot,reviewManifest,withdrawals,asOf,query='',category='ALL',limit=20}){
   const manifestInput=/** @type {Parameters<typeof mapReviewManifestToSnapshotManifest>[0]} */(reviewManifest);
   object(manifestInput,'manifest');
-  const asOfMs=Date.parse(asOf),expiresMs=Date.parse(manifestInput.expiresAt),builtMs=Date.parse(manifestInput.builtAt);
-  need(Number.isFinite(asOfMs)&&Number.isFinite(expiresMs)&&Number.isFinite(builtMs),'manifest INVALID_TIME');
+  const asOfMs=isoTimeMs(asOf,'asOf');
+  const expiresMs=isoTimeMs(manifestInput.expiresAt,'manifest.expiresAt');
+  const builtMs=isoTimeMs(manifestInput.builtAt,'manifest.builtAt');
   need(builtMs<expiresMs,'manifest EXPIRY_ORDER');
   need(asOfMs<expiresMs,'manifest EXPIRED');
   const manifest=mapReviewManifestToSnapshotManifest(manifestInput,withdrawals);
   assertPublicSnapshot(snapshot,{asOf,manifest});
   const value=/** @type {{kind:string,rows:Record<string,string>[]}} */(snapshot);
   need(value.kind==='notice','snapshot KIND');
-  const result=searchMetadata({kind:'notice',query,category,rows:value.rows,limit});
+  const rows=category&&category!=='ALL'?value.rows.filter(row=>projectNoticeType(row.category)===category):value.rows;
+  const result=searchMetadata({kind:'notice',query,rows,limit});
   if(result.status!=='OK')return {status:result.status,hits:[],meta:{snapshotId:manifest.snapshotId,policyVersion:manifest.policyVersion,builtAt:manifest.builtAt}};
   const hits=result.hits.map(row=>{
     id(row.id,'row.id');
     need(typeof row.title==='string'&&typeof row.publishedDate==='string'&&typeof row.sourceUrl==='string',
       'row NOTICE_FIELDS');
-    need(metadataRowSha256(row)===manifest.entries.find(entry=>entry.id===row.id)?.sha256,
-      'row HASH_MISMATCH');
     const type=projectNoticeType(row.category);
-    need(TYPES.has(type),'row TYPE');
     return {id:row.id,title:row.title,publishedDate:row.publishedDate,sourceUrl:row.sourceUrl,type};
   });
   return {status:'OK',hits,meta:{snapshotId:manifest.snapshotId,policyVersion:manifest.policyVersion,builtAt:manifest.builtAt}};

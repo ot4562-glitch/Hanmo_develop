@@ -45,13 +45,26 @@ test('두 합성 DTO를 검색하고 category를 화면 type으로 투영한다'
 
 test('검색 미일치와 분야 필터를 구분하고 철회된 행은 검색에 나오지 않는다',()=>{
  const m=manifest();
- const mapped=mapReviewManifestToSnapshotManifest(m,[{entryId:'SYN-NOTICE-002'}]);
+ const repeated=[{entryId:'SYN-NOTICE-002'},{entryId:'SYN-NOTICE-002'}];
+ const mapped=mapReviewManifestToSnapshotManifest(m,repeated);
+ assert.deepEqual(mapped.withdrawn,['SYN-NOTICE-002']);
  const built=buildPublicSnapshot({kind:'notice',rows,manifest:mapped,asOf:AS_OF});
  assert.equal(built.status,'READY');
- const result=searchReviewedNotices({snapshot:built.snapshot,reviewManifest:m,withdrawals:[{entryId:'SYN-NOTICE-002'}],asOf:AS_OF,query:'휴학'});
+ const result=searchReviewedNotices({snapshot:built.snapshot,reviewManifest:m,withdrawals:repeated,asOf:AS_OF,query:'휴학'});
  assert.equal(result.status,'NO_MATCH');
  const noMatch=searchReviewedNotices({snapshot:snapshot(),reviewManifest:m,withdrawals,asOf:AS_OF,query:'장학'});
  assert.equal(noMatch.status,'NO_MATCH');
+});
+
+test('화면 분야를 검색 결과 제한 전에 적용하고 원래 분류와 혼동하지 않는다',()=>{
+ const changedRows=[{...rows[0],category:'COURSE_REGISTRATION'},rows[1]];
+ const m=manifest();
+ m.entries[0].sha256=metadataRowSha256(changedRows[0]);
+ const built=buildPublicSnapshot({kind:'notice',rows:changedRows,manifest:mapReviewManifestToSnapshotManifest(m,withdrawals),asOf:AS_OF});
+ const search=(category,query='')=>searchReviewedNotices({snapshot:built.snapshot,reviewManifest:m,withdrawals,asOf:AS_OF,query,category,limit:1});
+ assert.deepEqual(search('OTHER').hits.map(row=>row.id),['SYN-NOTICE-002']);
+ assert.deepEqual(search('COURSE','수강신청').hits.map(row=>row.id),['SYN-NOTICE-001']);
+ assert.equal(search('OTHER','수강신청').status,'NO_MATCH');
 });
 
 test('해시·정책판본·매니페스트 범위가 어긋나면 fail-closed한다',()=>{
@@ -65,9 +78,16 @@ test('해시·정책판본·매니페스트 범위가 어긋나면 fail-closed�
 
 test('만료·기준 시각·필드 계약을 검증하는 공개 매핑이다',()=>{
  assert.throws(()=>searchReviewedNotices({snapshot:snapshot(),reviewManifest:manifest({expiresAt:'2027-01-03T09:00:00+09:00'}),withdrawals,asOf:'2027-01-03T09:00:00+09:00'}),/time order|asOf|Public snapshot rejected|EXPIRED/);
+ assert.equal(searchReviewedNotices({snapshot:snapshot(),reviewManifest:manifest(),withdrawals,asOf:'2027-01-03T08:59:59+09:00'}).status,'OK');
+ for(const expiresAt of ['2027','2027-02-30T00:00:00Z']){
+   assert.throws(()=>searchReviewedNotices({snapshot:snapshot(),reviewManifest:manifest({expiresAt}),withdrawals,asOf:AS_OF}),/manifest\.expiresAt/);
+ }
  assert.throws(()=>mapReviewManifestToSnapshotManifest({...manifest(),entries:[{...manifest().entries[0],fields:['id','title']} ]},withdrawals),/MISSING_REQUIRED/);
  assert.equal(projectNoticeType('COURSE_REGISTRATION'),'COURSE');
  assert.equal(projectNoticeType('GRADUATION_EXAM'),'GRAD');
  assert.equal(projectNoticeType('MAJOR_APPLICATION'),'MAJOR');
  assert.equal(projectNoticeType('STATUS'),'OTHER');
+ assert.equal(projectNoticeType('CREDIT_FORFEIT'),'GRAD');
+ assert.equal(projectNoticeType('CLASS_CHANGE'),'COURSE');
+ assert.equal(projectNoticeType('GRADUATION_MAJOR'),'GRAD');
 });
