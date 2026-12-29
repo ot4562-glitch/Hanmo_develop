@@ -21,6 +21,15 @@ const sourceDomain=(await readFile(join(root,'CNAME'),'utf8')).trim();
 if(sourceDomain!==new URL(canonicalSiteBase).host)throw Error('Invalid source CNAME');
 for(const path of new Set([...rootAssets,'CNAME',...publicAssets]))
   if(!(await lstat(join(root,path))).isFile())throw Error('정적 공개 파일이 일반 파일이 아닙니다: '+path);
+// All three originals resolve relative URLs from css/. Join them in cascade order.
+const shellParts=['css/hanmo-policy-footer.css','css/hanmo-title-divider.css','css/hanmo-refined.css'];
+const shell=await Promise.all(shellParts.map(async path=>{
+  if(!publicAssets.includes(path))throw Error('공통 스타일에 미승인 입력: '+path);
+  const style=await readFile(join(root,path),'utf8');
+  if(/^[\t ]*@(import|charset|namespace)\b/im.test(style))
+    throw Error('공통 스타일 파일을 순서대로 합칠 수 없습니다: '+path);
+  return style;
+}));
 const bundledPackages=new Set();
 for(const output of Object.values(outputs)){
   for(const [path,{bytesInOutput}] of Object.entries(output.inputs)){
@@ -51,6 +60,7 @@ for(const path of rootAssets){
   }else await copyFile(join(root,path),join(dist,path));
 }
 await writeFile(join(dist,'THIRD-PARTY-NOTICES.txt'),notices.join('\n\n---\n\n')+'\n');
+await writeFile(join(dist,'css','hanmo-shell.css'),shell.join('\n'));
 // 새 파일은 허용 목록에 명시하기 전에는 공개 산출물에 복사되지 않는다.
 for(const path of publicAssets){
   const target=join(dist,path);
