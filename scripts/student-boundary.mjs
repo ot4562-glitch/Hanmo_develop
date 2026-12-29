@@ -3,9 +3,7 @@ import {join,resolve} from 'node:path';
 
 // 허용 목록에 없는 저장소 입력은 트리 셰이킹되더라도 학생 빌드에서 금지한다.
 export const studentInputs = Object.freeze([
-  "js/academic/app/student-entry.js",
-  "js/academic/app/academic-calendar.js",
-  "js/academic/views/student-entry.js"
+  "js/academic/app/academic-calendar.js"
 ]);
 const permitted = new Set(studentInputs);
 export const studentStyles = Object.freeze([
@@ -31,7 +29,6 @@ const generatedFiles = Object.freeze([
   'THIRD-PARTY-NOTICES.txt', 'data/academic-source-config.json', 'data/network-probe.txt',
 ]);
 export const bundleOutputs = Object.freeze({
-  'student-entry.js':'js/student-entry.js',
   'academic-calendar.js':'js/academic-calendar.js',
   'academic-calendar.css':'css/academic-calendar-vendor.css',
   'student-ui.css':'css/student-ui.css',
@@ -58,7 +55,7 @@ const disallowedPublicAssets = Object.freeze([
   'js/academic-faq.js', 'js/academic-support.js', 'js/degree-preparation.js', 'js/incident-courses.js',
   'js/incident-options.js', 'js/lab-share.mjs', 'js/scenario-composite.js', 'js/scenario-engine.js',
   'js/scenario-lab.js', 'js/scenario-review.js', 'js/scenario-workshop.js', 'js/strategy-recommendation.mjs',
-  'js/strategy-sensitivity-worker.mjs', 'js/student-forecast.js',
+  'js/strategy-sensitivity-worker.mjs', 'js/student-entry.js', 'js/student-forecast.js',
 ]);
 const expected = new Set(Object.keys(bundleOutputs).map(path=>'.build/'+path));
 const checkInput = path => {
