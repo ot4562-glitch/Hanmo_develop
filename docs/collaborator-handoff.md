@@ -1,8 +1,19 @@
 # 협업자 에이전트 인계
 
-저장소는 `ot4562-glitch/Hanmo_develop`이며 인계를 정리할 때 확인한 기준 커밋은 `82183c1`입니다. 각 작업 전에 `git fetch origin main`과 관련 이슈·PR의 최신 상태를 확인합니다. [아키텍처](architecture.md)와 [학사 개발 범위](academic-development.md)를 적용합니다.
+저장소는 `ot4562-glitch/Hanmo_develop`입니다. 각 작업 전에 `git fetch origin main`과 관련 이슈·PR의 최신 상태를 확인합니다. [아키텍처](architecture.md)와 [학사 개발 범위](academic-development.md)를 적용합니다.
 
 합의된 범위의 구현과 합성 검증은 담당자가 이어서 처리합니다. 되돌릴 수 있는 선택과 실제 승인이 필요한 작업의 구분은 [저장소 작업 지침](../AGENTS.md)에 있습니다.
+
+## 현재 작업 순서
+
+| 담당 | 바로 이어갈 작업 | 완료 근거 |
+|---|---|---|
+| 김채윤 | #154의 분야 필터·화면 분류·중복 철회·만료 회귀를 최신 SHA에서 재검토 | 현재 SHA의 독립 리뷰와 CI. [#154](https://github.com/ot4562-glitch/Hanmo_develop/pull/154) |
+| 이의상 | #148을 최신 `main`과 맞추고 `test:academic`·`test:tools`를 모두 보존. 요청된 회귀를 보강하고 CI에서 `test:tools` 실행 확인 | 최신 SHA와 `test:tools` CI 로그. [#148](https://github.com/ot4562-glitch/Hanmo_develop/pull/148) |
+| 이의상 | #150의 초기 로딩·달력·전략 계산·검색 결과를 최신 SHA에서 독립 검토 | 화면·계산·검색 결과 동등성, 측정 조건과 CI. [#150](https://github.com/ot4562-glitch/Hanmo_develop/pull/150) |
+| 심민성 | #154 병합 후 합성 #42 관문 → 공개판 → 검색 → 화면을 검증 | #39·#57의 정상·누락·철회·오류 브라우저 결과와 #126의 복원 결과. |
+
+내정보 저장·삭제 검증은 #149 병합 후 [#45](https://github.com/ot4562-glitch/Hanmo_develop/issues/45)를 완료했습니다. 합성 매니페스트 관문 [#152](https://github.com/ot4562-glitch/Hanmo_develop/pull/152)과 로컬 미리보기 복원 회귀 [#153](https://github.com/ot4562-glitch/Hanmo_develop/pull/153)은 병합됐습니다. 원격 원장, 운영 CDN·DB·색인 철회, 실제 학사자료 연결은 계속 추적합니다.
 
 ## 김채윤 · 데이터 검수와 발행 관문
 
@@ -10,7 +21,7 @@
 >
 > 정상 두 건이 통과하고, 원장 미확인, 과거 공개판과 과거 매니페스트 동시 복원, 정책판본 불일치, 자기 검수, 철회 원문을 새 ID로 재등록하는 경우가 거부되도록 합성 테스트를 추가해 주세요. 철회 이력은 남기고 재공개 판단은 별도 기록으로 설계합니다. 첫 관문에서는 철회 상태를 자동 해제하지 않습니다.
 >
-> Node 22에서 `npm run test:academic`과 `npm run build`를 실행하고, 매니페스트 예시·실패 사유·테스트 경로·PR의 최신 SHA를 #42에 기록해 주세요. 이의상님에게는 어댑터가 읽을 필드와 합성 입력만 전달합니다. 내정보 PR #149는 웹 통합 수정 후 최신 커밋을 독립적으로 재검토해 주세요.
+> Node 22에서 `npm run test:academic`과 `npm run build`를 실행하고, 매니페스트 예시·실패 사유·테스트 경로·PR의 최신 SHA를 #42에 기록해 주세요. 이의상님에게는 어댑터가 읽을 필드와 합성 입력만 전달합니다.
 
 [합성 입력과 원장 예시 #42](https://github.com/ot4562-glitch/Hanmo_develop/issues/42#issuecomment-8119674205) · [필드 검수 #41](https://github.com/ot4562-glitch/Hanmo_develop/issues/41) · [내정보 PR #149](https://github.com/ot4562-glitch/Hanmo_develop/pull/149)
 
@@ -26,7 +37,7 @@
 
 ## 심민성 · 웹 통합과 배포 인수
 
-> #149의 저장소 차단·탭 간 삭제를 합성 입력으로 확인한 뒤 최신 SHA에 대해 다른 협업자의 승인을 받습니다. #42 관문과 #44 매핑이 준비되면 #39·#57에서 공지 화면의 정상·빈 결과·철회·오류·미연결 상태를 Windows Chrome·Edge로 검증합니다. 배포 검증은 #126에 기록하고, 로컬 미리보기 CI 결과와 실제 CDN·운영 DB·검색 색인 철회 증거를 각각 기록합니다.
+> #42 관문과 #44 매핑이 준비되면 #39·#57에서 공지 화면의 정상·빈 결과·철회·오류·미연결 상태를 Windows Chrome·Edge로 검증합니다. 배포 검증은 #126에 기록하고, 로컬 미리보기 CI 결과와 실제 CDN·운영 DB·검색 색인 철회 증거를 각각 기록합니다.
 >
 > 문서만 변경할 때는 `main`에 직접 커밋합니다. 코드 PR은 기존 승인 절차를 적용하고, 본인 PR은 최신 커밋의 협업자 승인 전까지 병합을 보류합니다. #150 최적화는 독립 검토를 기다립니다. #125의 원개발자 인계는 선행 인수가 끝난 뒤 진행합니다.
 
