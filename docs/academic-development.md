@@ -28,15 +28,20 @@
 | 출처 URL 구분·공지 제목 주제 분류·정규 JSON 해시 | 기존 순수 함수 복원, 실제 권리 승인이나 검수 증명은 아님 |
 | 수집 금지기간·실행 차단 | 기존 스크립트 복원, 실제 크롤러는 없음 |
 | 공개판 생성·검사(`js/academic/core/public-data/public-snapshot.mjs`) | 매니페스트 해시·철회·관측 기간 순서·달력일·완전성 검사 순수 함수. 발행 검사는 현재 매니페스트와 직접 대조. 화면·자료 미연결, 해시 대조는 검수·이용 승인 증거가 아님. [#145](https://github.com/ot4562-glitch/Hanmo_develop/pull/145) |
-| 공개 데이터 권리·정책판본 검수, 정정 관계 판단 | 미구현 |
+| 검수 매니페스트 생성·원장 검사와 발행 관문(`js/academic/core/public-data/review-gate.mjs`) | 합성 공지 전용 순수 함수. 최신 원장의 승인 매니페스트 해시·정책판본·권리·독립 검수·철회와 대조하고 만료 시각을 검사. 원장은 주입된 함수로 읽고 실패하면 발행을 차단. 실제 원격 원장과 배포 연결은 미구현, 실제 자료는 거부. [#42](https://github.com/ot4562-glitch/Hanmo_develop/issues/42) |
+| 실제 공개 데이터의 권리·정책판본 검수, 정정 관계 판단 | 미구현 |
 | 실제 수집 예산·전역 잠금·오류 당일 차단 | 미구현 |
 | 실제 데이터 연결·검색/달력/집계 UI 통합 | 미구현. 두 페이지는 QA용으로 메뉴에서 접근할 수 있으며 자료는 미연결 |
 
 기존 읽기 어댑터의 구형 교수명·FAQ·Supabase 연결 계약은 제거했습니다. 새 계약과 검수·철회 경계가 구현되기 전에는 활성 설정을 거부합니다. 복원한 내부 모듈은 공개 빌드 허용 목록에 추가하지 않았으며 실제 학교 데이터는 받지 않습니다.
 
-복원된 정적 산출물로 학사자료가 다시 노출되는 것을 막는 로컬 미리보기 변경은 [#146](https://github.com/ot4562-glitch/Hanmo_develop/pull/146)에서 검토 중입니다. 실제 Pages·CDN 캐시, 운영 DB·색인 철회 검증은 [#126](https://github.com/ot4562-glitch/Hanmo_develop/issues/126)에 남아 있습니다. [Supabase 설치 초안 #93](https://github.com/ot4562-glitch/Hanmo_develop/pull/93)은 격리 시험용이며 협업자 재검토와 운영 인수가 필요합니다.
+로컬 미리보기는 시작 전에 정적 산출물의 경로와 자료 설정을 검증하고, 실행 중에도 허용 경로와 자료 파일의 내용을 검사합니다. 복원된 학사 스냅샷과 활성 자료 설정을 차단하는 회귀 테스트를 CI에서 실행합니다. 실제 Pages·CDN 캐시, 운영 DB·색인 철회 검증은 [#126](https://github.com/ot4562-glitch/Hanmo_develop/issues/126)에 남아 있습니다. [미리보기 변경 #146](https://github.com/ot4562-glitch/Hanmo_develop/pull/146)
+
+[Supabase 설치 초안 #93](https://github.com/ot4562-glitch/Hanmo_develop/pull/93)은 격리 시험용이며 협업자 재검토와 운영 인수가 필요합니다.
 
 ## 4. 검수 빌더와 공개판 연동
+
+협업자별 시작점과 검증 명령은 [에이전트 인계 문서](collaborator-handoff.md)에 있습니다.
 
 첫 합성 연동은 공지 제목·게시일·분야·공식 원문 URL을 대상으로 합니다. 개설 관측과 일정 날짜는 각 후속 계약에서 다룹니다. 실제 자료 연결은 `mode: disabled`로 유지합니다. [검수 범위 #41](https://github.com/ot4562-glitch/Hanmo_develop/issues/41) · [검수 빌더 #42](https://github.com/ot4562-glitch/Hanmo_develop/issues/42)
 

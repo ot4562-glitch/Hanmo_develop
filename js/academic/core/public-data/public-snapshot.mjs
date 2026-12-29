@@ -184,3 +184,5 @@ export function assertPublicSnapshot(raw,options){
   if(problems.length)throw new RangeError('Public snapshot rejected: '+problems.join('; '));
   return true;
 }
+// 검수 매니페스트(#42)도 같은 달력일·시간대 규칙으로 시각을 검사합니다.
+export {time as isoTimeMs};
