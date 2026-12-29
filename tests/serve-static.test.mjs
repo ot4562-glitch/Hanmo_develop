@@ -34,8 +34,12 @@ function startPreview(project,signal){
 }
 
 const stalePath='data/previous-public-snapshot.json';
+const restoredHtmlPath='html/restored-academic.html';
 const configPath='data/academic-source-config.json';
+const probePath='data/network-probe.txt';
+const disabledConfig=JSON.stringify({schemaVersion:1,mode:'disabled'});
 const activeConfig=JSON.stringify({schemaVersion:1,mode:'enabled'});
+const alteredProbe='HANMO-CDN-NETWORK-PROBE v1 - altered after preview validation.\n';
 
 test('미리보기는 시작 후 복원된 판본과 활성 설정의 GET·HEAD를 차단한다',{timeout:15000},async t=>{
   const project=await previewFixture(t);
@@ -52,9 +56,11 @@ test('미리보기는 시작 후 복원된 판본과 활성 설정의 GET·HEAD�
     assert.deepEqual(await config.json(),{schemaVersion:1,mode:'disabled'});
 
     await writeFile(join(project,'dist',stalePath),'{}');
+    await writeFile(join(project,'dist',restoredHtmlPath),'<!doctype html><title>restored</title>');
     await writeFile(join(project,'dist',configPath),activeConfig);
+    await writeFile(join(project,'dist',probePath),alteredProbe);
     for(const method of ['GET','HEAD']){
-      for(const path of [stalePath,configPath]){
+      for(const path of [stalePath,restoredHtmlPath,configPath,probePath]){
         const response=await fetch(`${origin}/${path}`,{method,signal:t.signal});
         assert.equal(response.status,404,`${method} ${path}`);
         await response.text();
@@ -68,9 +74,11 @@ test('미리보기는 시작 후 복원된 판본과 활성 설정의 GET·HEAD�
 
 test('복원된 판본 또는 활성 설정이 있으면 미리보기가 시작되지 않는다',{timeout:15000},async t=>{
   const project=await previewFixture(t);
-  for(const [path,contents,error] of [
-    [stalePath,'{}',/Unexpected staged asset data\/previous-public-snapshot\.json/],
-    [configPath,activeConfig,/비활성 학사자료 설정만 허용/],
+  for(const [path,contents,error,restore] of [
+    [stalePath,'{}',/Unexpected staged asset data\/previous-public-snapshot\.json/,null],
+    [restoredHtmlPath,'<!doctype html><title>restored</title>',/Unexpected staged asset html\/restored-academic\.html/,null],
+    [configPath,activeConfig,/비활성 학사자료 설정만 허용/,disabledConfig],
+    [probePath,alteredProbe,/검증된 합성 네트워크 시험 파일이 아닙니다/,null],
   ]){
     const file=join(project,'dist',path);
     await writeFile(file,contents);
@@ -83,6 +91,7 @@ test('복원된 판본 또는 활성 설정이 있으면 미리보기가 시작�
       child.kill();
       await closed;
     }
-    if(path===stalePath)await rm(file);
+    if(restore===null)await rm(file);
+    else await writeFile(file,restore);
   }
 });
