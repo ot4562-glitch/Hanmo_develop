@@ -193,10 +193,14 @@ CREATE TABLE hanmo_private.snapshot_sources (
   PRIMARY KEY (snapshot_id, source_revision_id)
 );
 
+-- 검수와 승인에는 각 담당자가 확인한 JSONB 내용의 다이제스트를 기록합니다.
+-- 확인 시 SELECT encode(sha256(convert_to(payload::text, 'UTF8')), 'hex')를 함께 읽습니다.
+-- 기록 INSERT 시점에 후보의 다이제스트를 새로 읽어 복사하면 확인한 내용을 증명할 수 없습니다.
 CREATE TABLE hanmo_private.source_reviews (
   snapshot_id text NOT NULL REFERENCES hanmo_private.data_snapshots(snapshot_id),
   reviewer_id text NOT NULL,
   manifest_sha256 text NOT NULL CHECK (manifest_sha256 ~ '^[0-9a-f]{64}$'),
+  payload_sha256 text NOT NULL CHECK (payload_sha256 ~ '^[0-9a-f]{64}$'),
   decision text NOT NULL CHECK (decision IN ('APPROVED','REJECTED')),
   reviewed_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (snapshot_id, reviewer_id)
@@ -207,6 +211,7 @@ CREATE TABLE hanmo_private.review_approvals (
   reviewer_id text NOT NULL,
   approver_id text NOT NULL,
   manifest_sha256 text NOT NULL CHECK (manifest_sha256 ~ '^[0-9a-f]{64}$'),
+  payload_sha256 text NOT NULL CHECK (payload_sha256 ~ '^[0-9a-f]{64}$'),
   decision text NOT NULL CHECK (decision IN ('APPROVED','REJECTED')),
   approved_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (snapshot_id, reviewer_id, approver_id),
@@ -214,6 +219,19 @@ CREATE TABLE hanmo_private.review_approvals (
     REFERENCES hanmo_private.source_reviews(snapshot_id, reviewer_id),
   CHECK (reviewer_id <> approver_id)
 );
+
+-- 검수 기록은 추가만 허용하며 반려를 같은 판본의 승인으로 바꿀 수 없습니다.
+CREATE FUNCTION hanmo_private.guard_review_record()
+RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog AS $$
+BEGIN
+  RAISE EXCEPTION 'Review and approval records are append-only';
+END $$;
+CREATE TRIGGER hanmo_source_review_append_only
+  BEFORE UPDATE OR DELETE ON hanmo_private.source_reviews
+  FOR EACH ROW EXECUTE FUNCTION hanmo_private.guard_review_record();
+CREATE TRIGGER hanmo_review_approval_append_only
+  BEFORE UPDATE OR DELETE ON hanmo_private.review_approvals
+  FOR EACH ROW EXECUTE FUNCTION hanmo_private.guard_review_record();
 
 CREATE TABLE hanmo_private.release_audit (
   audit_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -263,6 +281,17 @@ BEGIN
   END IF;
   IF OLD.review_state = 'REVOKED' AND NEW.review_state <> 'REVOKED' THEN
     RAISE EXCEPTION 'Revoked snapshot cannot return to READY or DRAFT';
+  END IF;
+  IF NEW.review_state = 'REVOKED' AND OLD.review_state <> 'REVOKED' AND (
+    NOT EXISTS (
+      SELECT 1 FROM hanmo_private.release_audit
+      WHERE snapshot_id = OLD.snapshot_id AND action = 'REVOKE'
+    ) OR EXISTS (
+      SELECT 1 FROM public.hanmo_public_snapshots
+      WHERE snapshot_id = OLD.snapshot_id AND (is_active OR revoked_at IS NULL)
+    )
+  ) THEN
+    RAISE EXCEPTION 'Use revoke_snapshot to withdraw a snapshot and record its audit';
   END IF;
   -- 첫 검수 이후에는 승인 대상 페이로드와 메타데이터를 바꿀 수 없습니다.
   -- 상태 전환·철회만 허용하며 내용 변경은 새 스냅샷 ID로 다시 검수합니다.
@@ -331,6 +360,7 @@ RETURNS void LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog AS $
 DECLARE
   v_snapshot hanmo_private.data_snapshots%ROWTYPE;
   v_existing public.hanmo_public_snapshots%ROWTYPE;
+  v_payload_sha256 text;
 BEGIN
   PERFORM pg_catalog.pg_advisory_xact_lock(24031101);
   SELECT * INTO v_snapshot
@@ -360,6 +390,7 @@ BEGIN
     SELECT 1 FROM hanmo_private.review_approvals
     WHERE snapshot_id = p_snapshot_id AND decision = 'REJECTED'
   ) THEN RAISE EXCEPTION 'A rejection requires a new reviewed snapshot'; END IF;
+  v_payload_sha256 := encode(sha256(convert_to(v_snapshot.payload::text, 'UTF8')), 'hex');
   IF NOT EXISTS (
     SELECT 1 FROM hanmo_private.source_reviews rv
       JOIN hanmo_private.review_approvals ap
@@ -368,6 +399,8 @@ BEGIN
       AND rv.decision = 'APPROVED' AND ap.decision = 'APPROVED'
       AND rv.manifest_sha256 = v_snapshot.manifest_sha256
       AND ap.manifest_sha256 = v_snapshot.manifest_sha256
+      AND rv.payload_sha256 = v_payload_sha256
+      AND ap.payload_sha256 = v_payload_sha256
       AND rv.reviewer_id <> ap.approver_id
   ) THEN RAISE EXCEPTION 'Independent review/approval not recorded'; END IF;
   SELECT * INTO v_existing FROM public.hanmo_public_snapshots
@@ -400,15 +433,15 @@ BEGIN
   END IF;
   -- 발행과 수동 철회를 동일한 트랜잭션 잠금으로 직렬화합니다.
   PERFORM pg_catalog.pg_advisory_xact_lock(24031101);
+  UPDATE public.hanmo_public_snapshots SET is_active = false,
+    revoked_at = COALESCE(revoked_at, now()) WHERE snapshot_id = p_snapshot_id;
+  INSERT INTO hanmo_private.release_audit (snapshot_id, action, operator_label, detail)
+    VALUES (p_snapshot_id, 'REVOKE', p_operator_label, p_reason);
   UPDATE hanmo_private.data_snapshots SET review_state = 'REVOKED'
     WHERE snapshot_id = p_snapshot_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Unknown snapshot';
   END IF;
-  UPDATE public.hanmo_public_snapshots SET is_active = false,
-    revoked_at = COALESCE(revoked_at, now()) WHERE snapshot_id = p_snapshot_id;
-  INSERT INTO hanmo_private.release_audit (snapshot_id, action, operator_label, detail)
-    VALUES (p_snapshot_id, 'REVOKE', p_operator_label, p_reason);
 END $$;
 
 -- 출처 사용권 회수 또는 권리 확인 시각 제거 시 관련 공개판본을 무효화합니다.
@@ -428,13 +461,6 @@ BEGIN
         ON sr.source_revision_id = ss.source_revision_id
     WHERE sr.source_id = NEW.source_id;
     -- 공개 전 후보까지 REVOKE 이력을 남겨 동일 ID의 우회 재발행을 거부합니다.
-    UPDATE hanmo_private.data_snapshots SET review_state = 'REVOKED'
-      WHERE snapshot_id IN (
-        SELECT ss.snapshot_id FROM hanmo_private.snapshot_sources ss
-          JOIN hanmo_private.source_revisions sr
-            ON sr.source_revision_id = ss.source_revision_id
-        WHERE sr.source_id = NEW.source_id
-      );
     UPDATE public.hanmo_public_snapshots
       SET is_active = false, revoked_at = COALESCE(revoked_at, now())
     WHERE snapshot_id IN (
@@ -443,6 +469,13 @@ BEGIN
           ON sr.source_revision_id = ss.source_revision_id
       WHERE sr.source_id = NEW.source_id
     );
+    UPDATE hanmo_private.data_snapshots SET review_state = 'REVOKED'
+      WHERE snapshot_id IN (
+        SELECT ss.snapshot_id FROM hanmo_private.snapshot_sources ss
+          JOIN hanmo_private.source_revisions sr
+            ON sr.source_revision_id = ss.source_revision_id
+        WHERE sr.source_id = NEW.source_id
+      );
   END IF;
   RETURN NEW;
 END $$;

@@ -23,6 +23,13 @@ VALUES
   ('ci-never-published',1,repeat('d',64),now(),now()+interval '1 day',
    '{"notices":[],"offerings":[],"faq":[]}'::jsonb,'DRAFT');
 
+-- 검수자가 확인한 뒤 기록하기 전에 후보가 바뀌어도 이전 해시로 발행할 수 없습니다.
+INSERT INTO hanmo_private.data_snapshots
+  (snapshot_id,schema_version,manifest_sha256,source_checked_at,valid_until,payload)
+SELECT candidate, 1, repeat('e',64), now(), now()+interval '1 day',
+       '{"notices":[],"offerings":[],"faq":[]}'::jsonb
+FROM (VALUES ('ci-stale-review'), ('ci-stale-approval'), ('ci-rejected')) AS inputs(candidate);
+
 -- 필수 배열 하나라도 없으면 JSONB CHECK가 NULL로 통과하지 않아야 합니다.
 DO $check$
 BEGIN
@@ -37,16 +44,78 @@ END $check$;
 
 -- 출처 연결은 검수 상태 READY 이전에 끝내야 합니다.
 INSERT INTO hanmo_private.snapshot_sources(snapshot_id,source_revision_id)
-VALUES ('ci-published','ci-rev-a'),('ci-never-published','ci-rev-b');
-
-INSERT INTO hanmo_private.source_reviews(snapshot_id,reviewer_id,manifest_sha256,decision)
-SELECT snapshot_id,'ci-reviewer',manifest_sha256,'APPROVED'
+SELECT snapshot_id, CASE WHEN snapshot_id='ci-never-published' THEN 'ci-rev-b' ELSE 'ci-rev-a' END
 FROM hanmo_private.data_snapshots;
+
+CREATE TEMP TABLE ci_inspected_payloads AS
+SELECT snapshot_id, encode(sha256(convert_to(payload::text, 'UTF8')), 'hex') AS payload_sha256
+FROM hanmo_private.data_snapshots;
+UPDATE hanmo_private.data_snapshots
+SET payload='{"notices":[{"id":"synthetic-updated"}],"offerings":[],"faq":[]}'::jsonb
+WHERE snapshot_id IN ('ci-stale-review','ci-stale-approval');
+
+INSERT INTO hanmo_private.source_reviews(snapshot_id,reviewer_id,manifest_sha256,payload_sha256,decision)
+SELECT ds.snapshot_id, 'ci-reviewer', ds.manifest_sha256,
+       CASE WHEN ds.snapshot_id='ci-stale-approval'
+            THEN encode(sha256(convert_to(ds.payload::text, 'UTF8')), 'hex')
+            ELSE inspected.payload_sha256 END,
+       CASE WHEN ds.snapshot_id='ci-rejected' THEN 'REJECTED' ELSE 'APPROVED' END
+FROM hanmo_private.data_snapshots ds JOIN ci_inspected_payloads inspected USING (snapshot_id);
 
 INSERT INTO hanmo_private.review_approvals
-  (snapshot_id,reviewer_id,approver_id,manifest_sha256,decision)
-SELECT snapshot_id,'ci-reviewer','ci-approver',manifest_sha256,'APPROVED'
-FROM hanmo_private.data_snapshots;
+  (snapshot_id,reviewer_id,approver_id,manifest_sha256,payload_sha256,decision)
+SELECT ds.snapshot_id, 'ci-reviewer', 'ci-approver', ds.manifest_sha256,
+       CASE WHEN ds.snapshot_id='ci-stale-review'
+            THEN encode(sha256(convert_to(ds.payload::text, 'UTF8')), 'hex')
+            ELSE inspected.payload_sha256 END,
+       'APPROVED'
+FROM hanmo_private.data_snapshots ds JOIN ci_inspected_payloads inspected USING (snapshot_id);
+
+DO $check$
+DECLARE target text;
+BEGIN
+  BEGIN
+    UPDATE hanmo_private.source_reviews SET decision='APPROVED' WHERE snapshot_id='ci-rejected';
+    RAISE EXCEPTION 'TEST FAILURE: rejection was rewritten';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM NOT LIKE '%records are append-only%' THEN RAISE; END IF;
+  END;
+  BEGIN
+    UPDATE hanmo_private.review_approvals SET payload_sha256=repeat('f',64)
+      WHERE snapshot_id='ci-stale-approval';
+    RAISE EXCEPTION 'TEST FAILURE: approval digest was rewritten';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM NOT LIKE '%records are append-only%' THEN RAISE; END IF;
+  END;
+  BEGIN
+    DELETE FROM hanmo_private.review_approvals WHERE snapshot_id='ci-rejected';
+    RAISE EXCEPTION 'TEST FAILURE: approval was deleted';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM NOT LIKE '%records are append-only%' THEN RAISE; END IF;
+  END;
+  BEGIN
+    DELETE FROM hanmo_private.source_reviews WHERE snapshot_id='ci-rejected';
+    RAISE EXCEPTION 'TEST FAILURE: rejection was deleted';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM NOT LIKE '%records are append-only%' THEN RAISE; END IF;
+  END;
+  UPDATE hanmo_private.data_snapshots SET review_state='READY'
+    WHERE snapshot_id IN ('ci-stale-review','ci-stale-approval','ci-rejected');
+  FOREACH target IN ARRAY ARRAY['ci-stale-review','ci-stale-approval'] LOOP
+    BEGIN
+      PERFORM hanmo_private.publish_snapshot(target,'ci-operator');
+      RAISE EXCEPTION 'TEST FAILURE: stale reviewed payload was published';
+    EXCEPTION WHEN OTHERS THEN
+      IF SQLERRM NOT LIKE '%Independent review/approval not recorded%' THEN RAISE; END IF;
+    END;
+  END LOOP;
+  BEGIN
+    PERFORM hanmo_private.publish_snapshot('ci-rejected','ci-operator');
+    RAISE EXCEPTION 'TEST FAILURE: rejected snapshot was published';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM NOT LIKE '%A rejection requires a new reviewed snapshot%' THEN RAISE; END IF;
+  END;
+END $check$;
 
 -- 스냅샷 링크를 유지한 채 출처의 식별 근거를 교체할 수 없어야 합니다.
 DO $check$
@@ -141,6 +210,17 @@ BEGIN
     RAISE EXCEPTION 'TEST FAILURE: reviewed source was removed';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM NOT LIKE '%Source links are immutable%' THEN RAISE; END IF;
+  END;
+END $check$;
+
+-- 상태만 바꾸는 실수는 감사 없이 공개되는 판본을 남기지 않아야 합니다.
+DO $check$
+BEGIN
+  BEGIN
+    UPDATE hanmo_private.data_snapshots SET review_state='REVOKED' WHERE snapshot_id='ci-published';
+    RAISE EXCEPTION 'TEST FAILURE: direct revocation accepted';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM NOT LIKE '%Use revoke_snapshot%' THEN RAISE; END IF;
   END;
 END $check$;
 
