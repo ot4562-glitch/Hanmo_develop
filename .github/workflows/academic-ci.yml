@@ -67,7 +67,7 @@ jobs:
           test -f dist/html/academic-timeline.html
           test -f dist/html/catalog.html
           test -f dist/html/planner.html
-          test -f dist/js/student-entry.js
+          test -f dist/js/academic-calendar.js
       - name: Name the Pages artifact for this build attempt
         if: ${{ github.ref == 'refs/heads/main' && ((github.repository == 'ot4562-glitch/Hanmo_develop' && github.event_name != 'pull_request') || (github.repository == 'chny0n/Hanmo' && github.event_name == 'workflow_dispatch' && inputs.deploy_production)) }}
         id: pages-artifact
