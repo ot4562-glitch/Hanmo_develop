@@ -8,13 +8,10 @@
 
 | 담당 | 바로 이어갈 작업 | 완료 근거 |
 |---|---|---|
-| 김채윤 | #154의 분야 필터·화면 분류·중복 철회·만료 회귀를 최신 SHA에서 재검토 | 현재 SHA의 독립 리뷰와 CI. [#154](https://github.com/ot4562-glitch/Hanmo_develop/pull/154) |
 | 이의상 | #148을 최신 `main`과 맞추고 `test:academic`·`test:tools`를 모두 보존. 요청된 회귀를 보강하고 CI에서 `test:tools` 실행 확인 | 최신 SHA와 `test:tools` CI 로그. [#148](https://github.com/ot4562-glitch/Hanmo_develop/pull/148) |
 | 이의상 | #150과 #156의 화면·성능 독립 검토. #157은 #150 병합 후 main으로 기준 변경과 변경 범위를 확인 | 최신 SHA의 독립 리뷰, 화면·계산 동등성 및 CI. [#150](https://github.com/ot4562-glitch/Hanmo_develop/pull/150) · [#156](https://github.com/ot4562-glitch/Hanmo_develop/pull/156) · [#157](https://github.com/ot4562-glitch/Hanmo_develop/pull/157) |
-| 이의상 | #158의 달력 번들 축소 검토. #155 병합 뒤 기준을 main으로 바꾸고 동일 범위·CI 확인 | 서울 기준 윤일·월 이동과 번들 측정값. [#158](https://github.com/ot4562-glitch/Hanmo_develop/pull/158) · [#58](https://github.com/ot4562-glitch/Hanmo_develop/issues/58#issuecomment-8176548507) |
-| 김채윤 | #155에서 브라우저 저장소가 차단된 상태의 모의연습 → 학사 정보 이동 검토 | 최신 SHA의 독립 리뷰와 CI. [#155](https://github.com/ot4562-glitch/Hanmo_develop/pull/155) |
-| 김채윤 | #159에서 PC 판정 스크립트의 UTF-8 순서와 저장소 하위 경로의 모바일 표시 검토 | Chrome·Edge 화면 동등성, 첫 로딩 측정, 최신 SHA의 독립 리뷰와 CI. [#159](https://github.com/ot4562-glitch/Hanmo_develop/pull/159) |
-| 심민성 | 합성 원장 → 공개판 → 검색 → 공지 화면 검증 완료. #154 병합 뒤 실제 연결의 선행 조건을 #41·#42·#126에서 확인 | [#39 합성 브라우저 결과](https://github.com/ot4562-glitch/Hanmo_develop/issues/39#issuecomment-8176394378). 운영 CDN·DB와 접근성 실기기는 별도 증거 필요. |
+| 이의상 | #158의 달력 번들 축소를 main 기준 최신 커밋에서 독립 검토 | 서울 기준 윤일·월 이동과 번들 측정값. [#158](https://github.com/ot4562-glitch/Hanmo_develop/pull/158) · [#58](https://github.com/ot4562-glitch/Hanmo_develop/issues/58#issuecomment-8176548507) |
+| 심민성 | 합성 원장 → 공개판 → 검색 → 공지 화면 검증 완료. 실제 연결의 선행 조건을 #41·#42·#126에서 확인 | [#39 합성 브라우저 결과](https://github.com/ot4562-glitch/Hanmo_develop/issues/39#issuecomment-8176394378). 운영 CDN·DB와 접근성 실기기는 별도 증거 필요. |
 
 내정보 저장·삭제 검증은 #149 병합 후 [#45](https://github.com/ot4562-glitch/Hanmo_develop/issues/45)를 완료했습니다. 합성 매니페스트 관문 [#152](https://github.com/ot4562-glitch/Hanmo_develop/pull/152)과 로컬 미리보기 복원 회귀 [#153](https://github.com/ot4562-glitch/Hanmo_develop/pull/153)은 병합됐습니다. 원격 원장, 운영 CDN·DB·색인 철회, 실제 학사자료 연결은 계속 추적합니다.
 
@@ -30,7 +27,7 @@
 
 ## 이의상 · 공개판 매핑과 합성 검색
 
-> [#154](https://github.com/ot4562-glitch/Hanmo_develop/pull/154)에 #44의 합성 매핑이 구현되어 독립 검토 중입니다. 이 변경은 #42의 매니페스트를 `js/academic/core/public-data/public-snapshot.mjs`의 입력으로 연결합니다. `scopePolicyVersion`을 `policyVersion`으로 매핑하고, 검수 관문을 통과한 원장의 철회 ID를 `withdrawn[]`에 전달합니다. 권리·검수 원장과 발행 가능 판정의 소유 범위는 김채윤님의 #42입니다.
+> [#154](https://github.com/ot4562-glitch/Hanmo_develop/pull/154)가 병합되어 [#44](https://github.com/ot4562-glitch/Hanmo_develop/issues/44)의 합성 매핑은 완료됐습니다. 이 변경은 #42의 매니페스트를 `js/academic/core/public-data/public-snapshot.mjs`의 입력으로 연결합니다. `scopePolicyVersion`을 `policyVersion`으로 매핑하고, 검수 관문을 통과한 원장의 철회 ID를 `withdrawn[]`에 전달합니다. 권리·검수 원장과 발행 가능 판정의 소유 범위는 김채윤님의 #42입니다.
 >
 > 같은 예시의 두 행을 `metadataRowSha256()`과 대조합니다. 정상 검색에서는 검사를 통과한 공지만 반환하고, 누락·해시 불일치·철회·현행 정책판본 불일치에서 결과가 생기지 않는지 검증해 주세요. 과거 자료의 거부는 최신 원장을 받는 #42 관문에서 통합 검증합니다. 학생 화면 연결은 합성 매핑을 검토한 뒤 별도로 진행합니다.
 >
@@ -40,7 +37,7 @@
 
 ## 심민성 · 웹 통합과 배포 인수
 
-> 합성 원장으로 공지 화면의 정상·빈 결과·철회·오류·미연결을 Windows Chrome·Edge에서 검증했습니다. 학생 화면 어댑터에는 테스트 응답을 주입했습니다. #154 병합 이후의 실제 연결을 시작하려면 #41·#42·#126에서 권리·운영 검수·철회 조건을 확인합니다. 배포 검증은 #126에 기록하고, 로컬 미리보기 CI 결과와 실제 CDN·운영 DB·검색 색인 철회 증거를 각각 기록합니다.
+> 합성 원장으로 공지 화면의 정상·빈 결과·철회·오류·미연결을 Windows Chrome·Edge에서 검증했습니다. 학생 화면 어댑터에는 테스트 응답을 주입했습니다. 실제 연결을 시작하려면 #41·#42·#126에서 권리·운영 검수·철회 조건을 확인합니다. 배포 검증은 #126에 기록하고, 로컬 미리보기 CI 결과와 실제 CDN·운영 DB·검색 색인 철회 증거를 각각 기록합니다.
 >
 > 문서만 변경할 때는 `main`에 직접 커밋합니다. 코드 PR은 기존 승인 절차를 적용하고, 본인 PR은 최신 커밋의 협업자 승인 전까지 병합을 보류합니다. #150 최적화는 독립 검토를 기다립니다. #125의 원개발자 인계는 선행 인수가 끝난 뒤 진행합니다.
 
