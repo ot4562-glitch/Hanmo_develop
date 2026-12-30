@@ -52,6 +52,8 @@ test('검색 미일치와 분야 필터를 구분하고 철회된 행은 검색�
  assert.equal(built.status,'READY');
  const result=searchReviewedNotices({snapshot:built.snapshot,reviewManifest:m,withdrawals:repeated,asOf:AS_OF,query:'휴학'});
  assert.equal(result.status,'NO_MATCH');
+ const either=searchReviewedNotices({snapshot:built.snapshot,reviewManifest:m,withdrawals:repeated,asOf:AS_OF,query:'휴학 또는 수강신청'});
+ assert.deepEqual(either.hits.map(row=>row.id),['SYN-NOTICE-001']);
  const noMatch=searchReviewedNotices({snapshot:snapshot(),reviewManifest:m,withdrawals,asOf:AS_OF,query:'장학'});
  assert.equal(noMatch.status,'NO_MATCH');
 });
