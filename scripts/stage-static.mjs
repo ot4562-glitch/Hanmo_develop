@@ -2,6 +2,7 @@ import {copyFile,lstat,mkdir,readFile,rm,stat,readdir,writeFile} from 'node:fs/p
 import {resolve,join,dirname} from 'node:path';
 import {assertDisabledPreviewConfig,assertPreviewData,assertSyntheticNetworkProbe,createSyntheticNetworkProbe,stripPreviewPhotoExifAndXmp} from './preview-data.mjs';
 import {assertStudentBundleMeta,assertStagedAssets,bundleOutputs,readPublicAssets,rootAssets,siteTarget,canonicalSiteBase} from './student-boundary.mjs';
+import {stagePcGuard} from './stage-pc-guard.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const dist=join(root,'dist');
@@ -70,5 +71,6 @@ await writeFile(join(dist,'data','network-probe.txt'),probe);
 await assertPreviewData(dist);
 for(const [source,target] of Object.entries(bundleOutputs))
   await copyFile(join(build,source),join(dist,target));
+await stagePcGuard(root,dist,publicAssets);
 await assertStagedAssets(dist,publicAssets);
 console.log('Hanmo site staged at dist/ with academic bundles, HTML, CSS and public data.');

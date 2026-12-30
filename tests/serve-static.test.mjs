@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {cp,mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {cp,mkdtemp,readdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
@@ -93,5 +93,25 @@ test('복원된 판본 또는 활성 설정이 있으면 미리보기가 시작�
     }
     if(restore===null)await rm(file);
     else await writeFile(file,restore);
+  }
+});
+
+test('페이지는 UTF-8 선언 다음에 기기 판정을 실행한다',async()=>{
+  const dist=new URL('../dist/',import.meta.url);
+  const pages=['index.html',...(await readdir(new URL('html/',dist))).filter(name=>name.endsWith('.html')).map(name=>'html/'+name)];
+  for(const page of pages){
+    const html=await readFile(new URL(page,dist),'utf8');
+    if(page==='html/pc-only.html'){
+      assert.doesNotMatch(html,/data-hanmo-source=|<script src="[^"]*pc-only\.js"/);
+      continue;
+    }
+    const charset=html.search(/<meta charset=/i);
+    assert.ok(charset>=0&&Buffer.byteLength(html.slice(0,charset))<1024,page);
+    const inline=html.indexOf('<script data-hanmo-source=');
+    assert.ok(inline>charset&&inline===html.indexOf('<script'),page);
+    assert.match(html.slice(inline),page==='index.html'
+      ?/^<script data-hanmo-source="\.\/js\/pc-only\.js">/
+      :/^<script data-hanmo-source="\.\.\/js\/pc-only\.js">/);
+    assert.doesNotMatch(html,/<script src="[^"]*pc-only\.js"/);
   }
 });
