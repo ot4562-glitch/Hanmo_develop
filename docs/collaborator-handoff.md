@@ -14,6 +14,7 @@
 | 이의상 | #161의 합성 HOLDOUT 분할·라벨과 #162의 누락 수정 검토 | [#40 평가 결과](https://github.com/ot4562-glitch/Hanmo_develop/issues/40#issuecomment-8219038227)와 [#162의 회귀](https://github.com/ot4562-glitch/Hanmo_develop/pull/162). 실제 검수 자료와 화면 응답 지연은 미측정. |
 | 김채윤 | #48의 날짜 경계 수정 #163 독립 검토 | 네 필드의 잘못된 달력일 거부와 KST·UTC 윤일 회귀. [#163](https://github.com/ot4562-glitch/Hanmo_develop/pull/163) |
 | 김채윤 | Draft #93의 철회·검수 이력·페이로드 대조를 최신 커밋에서 재검토 | [#93](https://github.com/ot4562-glitch/Hanmo_develop/pull/93)의 격리 PostgreSQL 검증. 실제 Supabase·운영 인수는 #67에서 추적. |
+| 김채윤 | #134의 실제 CDN 및 Edge 실기기 인수 | [Chrome·Edge 합성 증거](https://github.com/ot4562-glitch/Hanmo_develop/issues/134#issuecomment-8219389092)에서 5초 제한·gzip·요청 취소를 확인했습니다. 실제 장비와 CDN 결과를 #134에 남깁니다. |
 | 심민성 | 합성 원장 → 공개판 → 검색 → 공지 화면 검증 완료. 실제 연결의 선행 조건을 #41·#42·#126에서 확인 | [#39 합성 브라우저 결과](https://github.com/ot4562-glitch/Hanmo_develop/issues/39#issuecomment-8176394378). 운영 CDN·DB와 접근성 실기기는 별도 증거 필요. |
 
 내정보 저장·삭제 검증은 #149 병합 후 [#45](https://github.com/ot4562-glitch/Hanmo_develop/issues/45)를 완료했습니다. 합성 매니페스트 관문 [#152](https://github.com/ot4562-glitch/Hanmo_develop/pull/152)과 로컬 미리보기 복원 회귀 [#153](https://github.com/ot4562-glitch/Hanmo_develop/pull/153)은 병합됐습니다. 원격 원장, 운영 CDN·DB·색인 철회, 실제 학사자료 연결은 계속 추적합니다.
