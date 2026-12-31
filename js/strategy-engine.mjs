@@ -233,7 +233,7 @@ export function rivalOrder(known,urgency,draw,preference){
   return order;
 }
 
-function createTrialAgents(s,urgency,population,trial){
+function createTrialAgents(s,urgency,population,trial,sharedTiming){
   const player=userAgent(s,trial,population);
   const agents=[player];
   const portfolios=assignCourses(s.courses,population,s.seed,trial);
@@ -250,22 +250,29 @@ function createTrialAgents(s,urgency,population,trial){
     if(!known)continue;
     let count=0;
     const draw=()=>random01(timingSeed,trial,rival,count++);
-    const personalMs=rivalReactionMs(groupMean,normal01(reactionSeed,trial,rival,0));
-    const preference=index=>Math.exp(PREFERENCE_LOG_SD*normal01(preferenceSeed,trial,rival,index));
-    const courses=rivalOrder(known,urgency,draw,preference);
-    const actions=new Array(courses.length);
-    const delays=new Array(courses.length);
-    for(let slot=0;slot<courses.length;slot++){
-      actions[slot]=rivalActionMs(personalMs,normal01(variationSeed,trial,rival,slot),
-        random01(tailSeed,trial,rival,slot),movementMs(movementSeed,trial,rival,slot));
-      delays[slot]=requestWaitMs(random01(delaySeed,trial,rival,slot));
+    let timing=sharedTiming?.[rival];
+    if(!timing){
+      timing={personalMs:rivalReactionMs(groupMean,normal01(reactionSeed,trial,rival,0)),
+        startMs:rivalStartMs(random01(startSeed,trial,rival,0)),preferences:[],actions:[],delays:[]};
+      if(sharedTiming)sharedTiming[rival]=timing;
     }
-    const startMs=rivalStartMs(random01(startSeed,trial,rival,0));
-    agents.push({id:rival,startMs,actions,delays,courses});
+    const preference=index=>timing.preferences[index]??=Math.exp(PREFERENCE_LOG_SD*normal01(preferenceSeed,trial,rival,index));
+    const courses=rivalOrder(known,urgency,draw,preference);
+    for(let slot=timing.actions.length;slot<courses.length;slot++){
+      timing.actions.push(rivalActionMs(timing.personalMs,normal01(variationSeed,trial,rival,slot),
+        random01(tailSeed,trial,rival,slot),movementMs(movementSeed,trial,rival,slot)));
+      timing.delays.push(requestWaitMs(random01(delaySeed,trial,rival,slot)));
+    }
+    const {startMs,actions,delays}=timing;
+    const length=courses.length;
+    // 다음 후보군이 배열을 확장하기 전에 현재 후보군의 처리를 마칩니다.
+    // 신청 순서가 짧으면 해당 순번까지만 복사해 초과 요청을 막습니다.
+    agents.push({id:rival,startMs,actions:actions.length===length?actions:actions.slice(0,length),
+      delays:delays.length===length?delays:delays.slice(0,length),courses});
   }
   return agents;
 }
-function simulateTrial(s,agents,mode){
+function simulateTrial(s,agents,mode,captureTiming=false){
   const player=agents[0];
   const times=[],closing=s.courses.map(()=>Infinity),counts=new Uint16Array(s.courses.length);
   let totalWaitMs=0,queueWaitMs=0,completionMs=0;
@@ -274,9 +281,11 @@ function simulateTrial(s,agents,mode){
   runQueue(agents,(agent,slot,arrival,start,processed,reply)=>{
     if(agent===player){
       times.push(processed);
-      totalWaitMs+=reply-arrival;
-      queueWaitMs+=start-arrival;
-      completionMs=reply;
+      if(captureTiming){
+        totalWaitMs+=reply-arrival;
+        queueWaitMs+=start-arrival;
+        completionMs=reply;
+      }
       // 마지막 본인 요청 이후의 마감은 모든 본인 처리시각보다 늦으므로 생략할 수 있습니다.
       if(slot===player.actions.length-1)return false;
     }else{
@@ -354,46 +363,51 @@ export function simulate(raw){
   const order=bestOrder(weights,probability);
   const sum=weights.reduce((a,b)=>a+b,0);
   const meanScore=order.reduce((score,j,slot)=>score+weights[j]*probability[j][slot],0)*100/sum;
-  // 순서 선택과 별도 표본으로 평가합니다. 후보군이 같은 조건은 참가자 입력을 한 번만 생성합니다.
-  function evaluate(size,modes){
-    const totals=modes.map(mode=>({mode,wins:0,totalWaitMs:0,queueWaitMs:0,completionMs:0,
-      courseWins:new Uint32Array(n),submissionTimes:new Float64Array(n)}));
-    for(let trial=s.trials;trial<2*s.trials;trial++){
-      const agents=createTrialAgents(s,urgency,size,trial);
+  // 순서 선택과 평가 표본은 분리합니다. 평가에서 같은 회차·참가자 ID의 시간 난수는 모든 후보군에서 같으므로 재사용합니다.
+  const evaluation=mode=>({mode,wins:0,courseWins:new Uint32Array(n)});
+  const baselineTotal=evaluation('baseline');
+  const baselineTiming={totalWaitMs:0,queueWaitMs:0,completionMs:0,submissionTimes:new Float64Array(n)};
+  const synchronizedTotal=guaranteed?baselineTotal:evaluation('synchronized');
+  const stableWaitTotal=guaranteed?baselineTotal:evaluation('stableWait');
+  const groups=new Map([[baseline,guaranteed?[baselineTotal]:[baselineTotal,synchronizedTotal,stableWaitTotal]]]);
+  function overlapTotal(overlap){
+    const size=population(overlap);
+    if(guaranteed||size===baseline)return baselineTotal;
+    if(!groups.has(size))groups.set(size,[evaluation('baseline')]);
+    return groups.get(size)[0];
+  }
+  const lessTotal=overlapTotal(OVERLAP.less),moreTotal=overlapTotal(OVERLAP.more);
+  for(let trial=s.trials;trial<2*s.trials;trial++){
+    const sharedTiming=groups.size>1?[]:undefined;
+    for(const [size,totals] of groups){
+      const agents=createTrialAgents(s,urgency,size,trial,sharedTiming);
       for(const total of totals){
-        const sample=simulateTrial(s,agents,total.mode);
+        const captureTiming=total===baselineTotal;
+        const sample=simulateTrial(s,agents,total.mode,captureTiming);
         let won=0;
         for(let slot=0;slot<n;slot++){
-          total.submissionTimes[slot]+=sample.times[slot];
           if(sample.times[slot]<sample.closing[order[slot]]){
             total.courseWins[slot]++;
             won++;
           }
         }
         if(won===n)total.wins++;
-        total.totalWaitMs+=sample.totalWaitMs;
-        total.queueWaitMs+=sample.queueWaitMs;
-        total.completionMs+=sample.completionMs;
+        if(captureTiming){
+          for(let slot=0;slot<n;slot++)baselineTiming.submissionTimes[slot]+=sample.times[slot];
+          baselineTiming.totalWaitMs+=sample.totalWaitMs;
+          baselineTiming.queueWaitMs+=sample.queueWaitMs;
+          baselineTiming.completionMs+=sample.completionMs;
+        }
       }
     }
-    return totals.map(({wins,courseWins,submissionTimes,totalWaitMs,queueWaitMs,completionMs})=>{
-      const courseSuccess=Array.from(courseWins,count=>count/s.trials);
-      return {wins,courseSuccess,expectedCourses:courseSuccess.reduce((a,b)=>a+b,0),timing:{
-        meanWaitMs:Math.round(totalWaitMs/s.trials),
-        meanQueueWaitMs:Math.round(queueWaitMs/s.trials),
-        meanCompletionMs:Math.round(completionMs/s.trials),
-        meanSubmissionMs:Array.from(submissionTimes,ms=>Math.round(ms/s.trials)),
-      }};
-    });
   }
-  const [base,synchronized=base,stableWait=base]=evaluate(baseline,
-    guaranteed?['baseline']:['baseline','synchronized','stableWait']);
-  function evaluateOverlap(overlap){
-    const size=population(overlap);
-    return guaranteed||size===baseline?base:evaluate(size,['baseline'])[0];
-  }
-  const lessOverlap=evaluateOverlap(OVERLAP.less);
-  const moreOverlap=evaluateOverlap(OVERLAP.more);
+  const summarize=({wins,courseWins})=>({wins,courseSuccess:Array.from(courseWins,count=>count/s.trials)});
+  const base=summarize(baselineTotal),synchronized=summarize(synchronizedTotal),stableWait=summarize(stableWaitTotal);
+  const lessOverlap=summarize(lessTotal),moreOverlap=summarize(moreTotal);
+  const timing={meanWaitMs:Math.round(baselineTiming.totalWaitMs/s.trials),
+    meanQueueWaitMs:Math.round(baselineTiming.queueWaitMs/s.trials),
+    meanCompletionMs:Math.round(baselineTiming.completionMs/s.trials),
+    meanSubmissionMs:Array.from(baselineTiming.submissionTimes,ms=>Math.round(ms/s.trials))};
   const sensitivity={lessOverlap:lessOverlap.wins,moreOverlap:moreOverlap.wins,
     synchronized:synchronized.wins,stableWait:stableWait.wins};
   // 표시용 불확실성: 반복 실험의 표본 오차(Wilson 95%)와, 합성 가정을 바꿨을 때 전체 성공률이 움직인 범위를 분리합니다.
@@ -415,9 +429,9 @@ export function simulate(raw){
     seed:s.seed,trials:s.trials,order:order.map(index=>s.courses[index].name),
     ranks:order.map(index=>s.courses[index].rank),
     allWins:base.wins,meanScore,
-    courseSuccess:base.courseSuccess,courseGuaranteed,expectedCourses:base.expectedCourses,
+    courseSuccess:base.courseSuccess,courseGuaranteed,expectedCourses:base.courseSuccess.reduce((a,b)=>a+b,0),
     sensitivity,uncertainty,
-    timing:base.timing,
+    timing,
     serverServiceMs:SERVER_SERVICE_MS,
     guaranteed,
     model:'SYNTHETIC_ONLY',
