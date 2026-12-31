@@ -1,6 +1,6 @@
 # Hanmo_develop 협업 작업 지침
 
-작업 전에 [아키텍처](docs/architecture.md), [협업자 인계](docs/collaborator-handoff.md), 해당 이슈와 열린 PR을 읽습니다. 기존 담당자의 열린 PR이 있으면 같은 변경을 새로 구현하기 전에 그 PR의 최신 상태를 확인합니다.
+작업 전에 [아키텍처](docs/architecture.md), [학사 개발 범위](docs/academic-development.md), 해당 이슈와 열린 PR을 읽습니다. 기존 담당자의 열린 PR이 있으면 같은 변경을 새로 구현하기 전에 그 PR의 최신 상태를 확인합니다.
 
 ## 담당자가 결정하는 작업
 
