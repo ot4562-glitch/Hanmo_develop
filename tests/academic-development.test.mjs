@@ -67,6 +67,41 @@ test('미래 검수와 충돌하는 관측은 과거 집계에서 제외한다',
  assert.equal(result.observed,0);
  assert.equal(result.status,'INSUFFICIENT_DATA');
 });
+test('개설 집계를 여러 기준 시점으로 재실행해 미검수·결측·충돌의 시점 누수를 차단한다',()=>{
+ const upcoming={
+  ...observation(2026),verifiedAt:'2026-07-02T09:00:00+09:00',
+  courseIdentity:{state:'RESOLVED',revisionRef:'synthetic-id',checkedAt:'2026-06-20T09:00:00+09:00'}
+ };
+ const futureIdentity={
+  ...observation(2027),
+  courseIdentity:{state:'RESOLVED',revisionRef:'synthetic-id',checkedAt:'2027-07-03T09:00:00+09:00'}
+ };
+ const conflicting={
+  ...futureIdentity,sourceRef:'synthetic-2027-conflict',state:'CONFIRMED_NOT_OFFERED',
+  verifiedAt:'2027-08-01T09:00:00+09:00'
+ };
+ const observations=[
+  observation(2022),observation(2023,'CONFIRMED_NOT_OFFERED'),observation(2024),
+  observation(2025,'UNKNOWN','PARTIAL'),upcoming,{...observation(2026),term:'2026-2'},
+  futureIdentity,conflicting
+ ];
+ const cases=[
+  ['2026-1','2026-06-30T23:59:59+09:00','HISTORICAL_PATTERN',3,2,['2022-1','2023-1','2024-1','2025-1']],
+  ['2027-1','2026-07-01T00:00:00+09:00','INSUFFICIENT_DATA',2,1,['2023-1','2024-1','2025-1']],
+  ['2027-1','2026-07-02T00:00:00Z','HISTORICAL_PATTERN',3,2,['2023-1','2024-1','2025-1','2026-1']],
+  ['2028-1','2027-07-02T23:59:59+09:00','INSUFFICIENT_DATA',2,2,['2024-1','2025-1','2026-1']],
+  ['2028-1','2027-07-03T09:00:00+09:00','HISTORICAL_PATTERN',3,3,['2024-1','2025-1','2026-1','2027-1']],
+  ['2028-1','2027-08-01T09:00:00+09:00','INSUFFICIENT_DATA',2,2,['2024-1','2025-1','2026-1']],
+ ];
+ for(const [targetTerm,asOf,status,n,k,terms] of cases){
+  const input={...base,targetTerm,asOf,observations};
+  const result=offeringHistory(input);
+  assert.deepEqual([result.status,result.observed,result.offered,result.observations.map(row=>row.term)],
+    [status,n,k,terms],targetTerm+' · '+asOf);
+  assert.deepEqual(offeringHistory({...input,observations:[...observations].reverse()}),result);
+ }
+});
+
 test('출처 구분과 해시는 검수 증명이 아니라 입력 확인용이다',()=>{
  assert.equal(academicSourceLink('https://www.hufs.ac.kr/'),'HUFS_DOMAIN');
  assert.equal(academicSourceLink('https://hufs.ac.kr.example.invalid/'),'OTHER_HTTPS');
