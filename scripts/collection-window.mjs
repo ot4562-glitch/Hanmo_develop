@@ -1,5 +1,6 @@
 // @ts-check
 import {readFileSync} from 'node:fs';
+import {isoTimeMs} from '../js/academic/core/iso-time.mjs';
 
 const DAY_MS=24*60*60*1000;
 const KST_FORMAT=new Intl.DateTimeFormat('en-US',{
@@ -25,15 +26,14 @@ function dateFromDay(input){
 
 /** @param {Date|string} instant 시각의 시간대가 명확해야 합니다. */
 function parseInstant(instant){
-  if(typeof instant==='string'&&
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(instant))
-    throw new Error('--at에는 시간대가 포함된 ISO 8601 시각이 필요합니다.');
-  if(!(instant instanceof Date)&&typeof instant!=='string')
-    throw new Error('시각은 Date 또는 시간대가 포함된 ISO 문자열이어야 합니다.');
-  if(typeof instant==='string')utcCalendarDay(instant.slice(0,10));
-  const date=new Date(instant);
-  if(!Number.isFinite(date.getTime()))throw new Error('잘못된 시각입니다.');
-  return date;
+  if(typeof instant==='string'){
+    // 상태 조회의 분 단위 입력도 허용하되 날짜·시간대는 공개판과 같은 규칙으로 검사합니다.
+    const withSeconds=instant.replace(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(Z|[+-]\d{2}:\d{2})$/,'$1:00$2');
+    return new Date(isoTimeMs(withSeconds,'검사 시각'));
+  }
+  if(!(instant instanceof Date)||!Number.isFinite(instant.getTime()))
+    throw new Error('시각은 유효한 Date 또는 시간대가 포함된 ISO 문자열이어야 합니다.');
+  return new Date(instant.getTime());
 }
 
 /** @param {Date} instant 서울 날짜를 UTC 달력일 비교용 값으로 변환합니다. */
@@ -129,9 +129,8 @@ function findBlackoutOnDay(day,intervals){
  */
 export function collectionGateStatus(instant=new Date(),options={}){
   const at=parseInstant(instant);
-  const cal=options.calendar??loadCollectionCalendar();
-  const config=options.sourceConfig??loadAcademicSourceConfig();
-  const validated=validateCollectionCalendar(cal);
+  const {calendar=loadCollectionCalendar(),sourceConfig:config=loadAcademicSourceConfig()}=options;
+  const validated=validateCollectionCalendar(calendar);
   const day=seoulCalendarDay(at);
   const koreanDate=dateFromDay(day);
   const match=findBlackoutOnDay(day,validated.intervals);
@@ -140,7 +139,7 @@ export function collectionGateStatus(instant=new Date(),options={}){
   if(match)return {...base,code:'REGISTRATION_BLACKOUT',
     message:'수강신청 기간 전체와 전후 각 1일은 자료 수집 금지입니다.',blackout:match};
   if(!config||typeof config!=='object'||Array.isArray(config)||
-     config.schemaVersion!==1||!['disabled','enabled'].includes(config.mode))
+     Object.keys(config).length!==2||config.schemaVersion!==1||!['disabled','enabled'].includes(config.mode))
     return {...base,code:'INVALID_SOURCE_CONFIG',
       message:'자료 연결 설정을 확인할 수 없어 수집을 차단했습니다.'};
   if(config.mode!=='enabled')

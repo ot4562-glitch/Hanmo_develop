@@ -77,6 +77,16 @@ test('안전 여유일 누락·잘못된 시계·잘못된 일정은 실패 폐�
     sourceConfig:{schemaVersion:99,mode:'enabled'}}).code,'INVALID_SOURCE_CONFIG');
 });
 
+test('수집 검사 시각의 24시·잘못된 시간대 및 명시적 null 설정을 거부한다',()=>{
+  for(const time of ['2026-11-28T24:00:00+09:00','2026-11-28T24:00+09:00',
+    '2026-11-28T23:00:00+24:00','2026-11-28T23:00:00+09:60'])
+    assert.throws(()=>examine(time),/ISO datetime|시각/,time);
+  assert.equal(examine('2026-11-29T00:00+09:00').checkedAt,'2026-11-28T15:00:00.000Z');
+  assert.equal(examine('2026-11-29T12:00+09:00',{sourceConfig:null}).code,'INVALID_SOURCE_CONFIG');
+  assert.equal(examine('2026-11-29T12:00+09:00',{sourceConfig:{...enabled,payload:{}}}).code,'INVALID_SOURCE_CONFIG');
+  assert.throws(()=>examine('2026-11-29T12:00+09:00',{calendar:null}),/일정이 유효한 객체/);
+});
+
 test('CLI 상태 확인은 외부 요청 없이 작동하고 실행 게이트는 해제되지 않는다',()=>{
   const status=spawnSync(process.execPath,[cli,'--at','2026-11-25T11:00:00+09:00'],{
     encoding:'utf8',timeout:5000});
