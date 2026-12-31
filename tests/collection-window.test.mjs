@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
+import {fork,spawnSync} from 'node:child_process';
+import {once} from 'node:events';
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {collectionGateStatus,findRegistrationBlackout,assertCollectionGate,
   loadCollectionCalendar,validateCollectionCalendar} from '../scripts/collection-window.mjs';
@@ -204,4 +208,40 @@ test('정상 목록 예약의 완료와 신규 상세 예약을 연결한다',as
  assert.equal((await reserveNoticeRequest({...options,at:detailAt,request:{...detail,noticeId:'SYN-PREVIOUS'}})).status,
    'NOTICE_ALREADY_OBSERVED');
  assert.equal((await reserveNoticeRequest({...options,at:detailAt,request:detail})).status,'RESERVED');
+});
+
+
+test('별도 프로세스의 요청 예약 경합과 재시작 후 같은 날 차단을 검증한다',{timeout:10000},async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'hanmo-budget-'));
+ const path=join(dir,'ledger.json');
+ const fixture=fileURLToPath(new URL('./fixtures/notice-ledger-process.mjs',import.meta.url));
+ const children=[];
+ t.after(async()=>{
+   for(const {child} of children)if(child.exitCode===null)child.kill();
+   await Promise.all(children.map(({closed})=>closed));
+   await rm(dir,{recursive:true,force:true});
+ });
+ await writeFile(path,JSON.stringify({revision:1,policyVersion:'SYN-POLICY',requests:[]}));
+ const start=operation=>{
+   const child=fork(fixture,[path,operation],{stdio:['ignore','ignore','inherit','ipc']});
+   const closed=once(child,'close').then(([code])=>code);
+   children.push({child,closed});
+   const message=()=>Promise.race([
+     once(child,'message').then(([result])=>result),
+     closed.then(code=>assert.fail('장부 시험 프로세스 조기 종료: '+code)),
+   ]);
+   return {child,closed,message};
+ };
+ const racing=[start('race'),start('race')];
+ assert.deepEqual(await Promise.all(racing.map(run=>run.message())),['READ','READ']);
+ const outcomes=Promise.all(racing.map(run=>run.message()));
+ for(const run of racing)run.child.send('GO');
+ assert.deepEqual((await outcomes).map(({status})=>status).sort(),['LEDGER_CHANGED','RESERVED']);
+ assert.deepEqual(await Promise.all(racing.map(run=>run.closed)),[0,0]);
+ const stored=JSON.parse(await readFile(path,'utf8'));
+ assert.equal(stored.requests.length,1);
+ assert.equal(stored.revision,2);
+ assert.deepEqual(await start('restart').message(),{status:'REQUEST_IN_FLIGHT'});
+ assert.deepEqual(await start('finish').message(),{status:'RECORDED'});
+ assert.deepEqual(await start('restart').message(),{status:'ERROR_TODAY'});
 });
