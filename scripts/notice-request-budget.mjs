@@ -86,3 +86,57 @@ export function evaluateNoticeBudget({at,request,ledger,policyVersion,sourceIds}
   if(startedToday.filter(row=>row.kind==='detail').length>=MAX_DAILY_DETAILS)return 'DAILY_DETAIL_LIMIT';
   return 'WITHIN_BUDGET';
 }
+
+/**
+ * Reserve a slot before the caller sends a request. The store must atomically
+ * replace the shared ledger only when its persisted revision matches the
+ * supplied revision. It must persist the write before reporting success.
+ */
+export async function reserveNoticeRequest({store,at,request,policyVersion,sourceIds}){
+  const ledger=await store.read();
+  if(!Number.isSafeInteger(ledger?.revision)||ledger.revision<1||ledger.revision===Number.MAX_SAFE_INTEGER)
+    return {status:'LEDGER_UNAVAILABLE'};
+  const status=evaluateNoticeBudget({at,request,ledger,policyVersion,sourceIds});
+  if(status!=='WITHIN_BUDGET')return {status};
+
+  const revision=ledger.revision+1;
+  const {kind,runId,sourceId,noticeId}=request;
+  const entry={kind,runId,sourceId,...(kind==='detail'?{noticeId}:{}),
+    startedAt:at,finishedAt:null,outcome:null};
+  const written=await store.compareAndSwap(ledger.revision,{
+    ...ledger,revision,requests:[...ledger.requests,entry],
+  });
+  if(written!==true)return {status:'LEDGER_CHANGED'};
+  return {status:'RESERVED',revision,policyVersion};
+}
+
+/**
+ * Complete only the currently reserved request. On write failure the reservation
+ * remains in flight and further requests stay blocked until reconciliation.
+ */
+export async function finishNoticeRequest({store,reservation,at,outcome,observedNoticeIds}){
+  const ledger=await store.read();
+  if(reservation?.status!=='RESERVED'||ledger?.revision!==reservation.revision||
+    ledger.policyVersion!==reservation.policyVersion||!Array.isArray(ledger.requests))
+    return {status:'RESERVATION_NOT_CURRENT'};
+  const entry=ledger.requests.at(-1);
+  if(entry?.finishedAt!==null||entry?.outcome!==null)return {status:'RESERVATION_NOT_CURRENT'};
+  if(ledger.revision===Number.MAX_SAFE_INTEGER||!['ok','error'].includes(outcome)||
+    isoTimeMs(at,'finishedAt')<isoTimeMs(entry.startedAt,'startedAt'))
+    throw new RangeError('Invalid notice reservation result');
+
+  let result={...entry,outcome,finishedAt:at};
+  if(entry.kind==='list'&&outcome==='ok'){
+    if(!Array.isArray(observedNoticeIds)||new Set(observedNoticeIds).size!==observedNoticeIds.length)
+      throw new RangeError('Invalid observed notice IDs');
+    for(const id of observedNoticeIds)requireId(id,'observed noticeId');
+    result={...result,observedNoticeIds:[...observedNoticeIds]};
+  }else if(observedNoticeIds!==undefined){
+    throw new RangeError('Unexpected observed notice IDs');
+  }
+
+  const written=await store.compareAndSwap(ledger.revision,{
+    ...ledger,revision:ledger.revision+1,requests:[...ledger.requests.slice(0,-1),result],
+  });
+  return {status:written===true?'RECORDED':'LEDGER_CHANGED'};
+}

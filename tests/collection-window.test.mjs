@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {collectionGateStatus,findRegistrationBlackout,assertCollectionGate,
   loadCollectionCalendar,validateCollectionCalendar} from '../scripts/collection-window.mjs';
-import {evaluateNoticeBudget} from '../scripts/notice-request-budget.mjs';
+import {evaluateNoticeBudget,finishNoticeRequest,reserveNoticeRequest} from '../scripts/notice-request-budget.mjs';
 
 const cal=loadCollectionCalendar();
 const disable={schemaVersion:1,mode:'disabled'};
@@ -151,4 +151,57 @@ test('여러 실행의 전역 간격·동시성·일일 총량과 오류 당일 
       finishedAt:new Date(start+1000).toISOString()};
   });
   assert.equal(budget(otherList,fullRun),'RUN_REQUEST_LIMIT');
+});
+
+
+test('공유 장부를 동시에 읽은 실행자 중 한 명만 요청을 예약한다',async()=>{
+ let ledger={revision:1,policyVersion:'SYN-POLICY',requests:[previousList]};
+ let writeEnabled=true;
+ const store={
+   async read(){return structuredClone(ledger);},
+   async compareAndSwap(expected,next){
+     if(!writeEnabled||ledger.revision!==expected)return false;
+     ledger=structuredClone(next);
+     return true;
+   },
+ };
+ const reserve=(request,at=checkedAt)=>reserveNoticeRequest({store,request,at,
+   policyVersion:'SYN-POLICY',sourceIds:['SYN-A','SYN-B']});
+ const competing=await Promise.all([reserve(list),reserve({...list,sourceId:'SYN-B'})]);
+ assert.deepEqual(competing.map(({status})=>status).sort(),['LEDGER_CHANGED','RESERVED']);
+ const accepted=competing.find(({status})=>status==='RESERVED');
+ assert.equal(ledger.requests.length,2);
+ assert.equal((await reserve({...list,sourceId:'SYN-B'})).status,'REQUEST_IN_FLIGHT');
+
+ const finish=(reservation,extra={})=>finishNoticeRequest({
+   store,reservation,at:'2026-12-29T00:30:02+09:00',outcome:'error',...extra,
+ });
+ writeEnabled=false;
+ assert.equal((await finish(accepted)).status,'LEDGER_CHANGED');
+ assert.equal((await reserve(list)).status,'REQUEST_IN_FLIGHT');
+ writeEnabled=true;
+ assert.equal((await finish(accepted)).status,'RECORDED');
+ assert.equal((await finish(accepted)).status,'RESERVATION_NOT_CURRENT');
+ assert.equal((await reserve({...list,runId:'SYN-RESTART'},'2026-12-29T00:31:00+09:00')).status,'ERROR_TODAY');
+});
+
+test('정상 목록 예약의 완료와 신규 상세 예약을 연결한다',async()=>{
+ let ledger={revision:1,policyVersion:'SYN-POLICY',requests:[previousList]};
+ const store={
+   async read(){return structuredClone(ledger);},
+   async compareAndSwap(expected,next){
+     if(ledger.revision!==expected)return false;
+     ledger=structuredClone(next);
+     return true;
+   },
+ };
+ const options={store,policyVersion:'SYN-POLICY',sourceIds:['SYN-A']};
+ const reservation=await reserveNoticeRequest({...options,at:checkedAt,request:list});
+ const completion={store,reservation,at:'2026-12-29T00:30:01+09:00',outcome:'ok'};
+ await assert.rejects(finishNoticeRequest(completion),/observed notice IDs/);
+ assert.equal((await finishNoticeRequest({...completion,observedNoticeIds:['SYN-PREVIOUS','SYN-NEW-0']})).status,'RECORDED');
+ const detailAt='2026-12-29T00:30:15+09:00';
+ assert.equal((await reserveNoticeRequest({...options,at:detailAt,request:{...detail,noticeId:'SYN-PREVIOUS'}})).status,
+   'NOTICE_ALREADY_OBSERVED');
+ assert.equal((await reserveNoticeRequest({...options,at:detailAt,request:detail})).status,'RESERVED');
 });
