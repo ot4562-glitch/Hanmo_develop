@@ -9,6 +9,7 @@
  *
  * 매니페스트의 해시 대조는 무결성 확인일 뿐 독립 검수·자료 이용 승인의 증거가 아닙니다.
  */
+import {isoTimeMs as time} from '../iso-time.mjs';
 import {searchMetadata} from '../search/metadata-search.mjs';
 import {canonicalJson,sha256Hex} from '../campus-assist/content-hash.js';
 
@@ -19,25 +20,9 @@ import {canonicalJson,sha256Hex} from '../campus-assist/content-hash.js';
 /** @typedef {{schemaVersion:1,kind:MetadataKind,snapshotId:string,policyVersion:string,builtAt:string,observedFrom:string,observedTo:string,count:number,rows:Record<string,string>[],rowsSha256:string}} PublicSnapshot */
 
 const ID=/^[A-Za-z0-9_.:-]{1,120}$/;
-const ISO=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(?:Z|[+-](\d{2}):(\d{2}))$/;
 const SHA=/^[0-9a-f]{64}$/;
 const SNAPSHOT_KEYS=['schemaVersion','kind','snapshotId','policyVersion','builtAt','observedFrom','observedTo','count','rows','rowsSha256'];
 
-/** @param {number} y @param {number} m @returns {number} 그 달의 날 수 */
-const daysInMonth=(y,m)=>m===2?((y%4===0&&y%100!==0)||y%400===0?29:28):[4,6,9,11].includes(m)?30:31;
-/**
- * 시간대가 붙은 ISO 시각을 밀리초로 바꿉니다. Date.parse는 2026-02-30을 3월로 넘겨 버리므로,
- * 시간대를 적용하기 전에 입력 문자열의 달력일·시각·시간대 범위를 직접 확인합니다.
- * @param {unknown} value @param {string} name @returns {number} 밀리초 시각
- */
-function time(value,name){
-  const m=typeof value==='string'?ISO.exec(value):null;
-  const [y,mo,d,h,mi,se,oh,om]=(m?m.slice(1):[]).map(x=>x===undefined?0:Number(x));
-  const valid=m&&mo>=1&&mo<=12&&d>=1&&d<=daysInMonth(y,mo)&&h<=23&&mi<=59&&se<=59&&oh<=23&&om<=59;
-  const ms=valid?Date.parse(/** @type {string} */(value)):NaN;
-  if(!Number.isFinite(ms))throw new RangeError(name+' must be a valid ISO datetime with offset');
-  return ms;
-}
 /** @param {unknown} value @param {string} name */
 function id(value,name){
   if(typeof value!=='string'||!ID.test(value))throw new RangeError(name+' must be an ID');

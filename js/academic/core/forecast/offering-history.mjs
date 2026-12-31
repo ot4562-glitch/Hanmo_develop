@@ -1,15 +1,16 @@
 // 기존 개설 전망의 기간·동일 과목·완전 목록 집계 규칙만 복원합니다.
 // 인사 사건·대체과목·졸업요건·신청 상태 및 학교 서버 접근은 이 모듈의 범위가 아닙니다.
+import {isoTimeMs} from '../iso-time.mjs';
+
 const TERM=/^(19|20|21)\d{2}-[12]$/;
 const REF=/^[A-Za-z0-9_.:-]{1,128}$/;
-const OFFSET=/(?:Z|[+-]\d{2}:\d{2})$/;
 const HISTORY_LOOKBACK_TERMS=8,MAX_OBSERVATIONS=20;
 const allowed=new Set(['term','state','coverage','sourceRef','publishedAt','verifiedAt','courseIdentity']);
 export function offeringHistory({targetTerm,asOf,courseIdentity,observations=[]}){
   if(!TERM.test(targetTerm??'')||typeof asOf!=='string'||!['RESOLVED','EQUIVALENCE_UNVERIFIED'].includes(courseIdentity))
     throw new RangeError('Invalid target identity or term');
   if(!Array.isArray(observations))throw new TypeError('Invalid observations');
-  const at=readInstant('asOf',asOf);
+  const at=isoTimeMs(asOf,'asOf');
   for(const row of observations){
     if(!row||typeof row!=='object'||Array.isArray(row)||Object.keys(row).some(key=>!allowed.has(key))
       ||!['OFFERED','CONFIRMED_NOT_OFFERED','UNKNOWN'].includes(row.state)
@@ -40,7 +41,7 @@ export function sameCourseAt(row, asOfMs) {
     if (typeof identity.revisionRef !== 'string' || !REF.test(identity.revisionRef)) {
         throw new RangeError('a RESOLVED observation needs a revisionRef');
     }
-    return readInstant('observation.courseIdentity.checkedAt', identity.checkedAt) <= asOfMs;
+    return isoTimeMs(identity.checkedAt, 'observation.courseIdentity.checkedAt') <= asOfMs;
 }
 
 /** 같은 계절의 전체 개설 목록 중 상태가 확정된 행만 센다. 부분 목록·공지·UNKNOWN은 제외한다. */
@@ -78,8 +79,8 @@ function supportsConfirmation(row) {
 function observationVisible(row, asOfMs) {
     if (!TERM.test(row.term))
         throw new RangeError('observation term must be YYYY-1 or YYYY-2');
-    const published = readInstant('observation.publishedAt', row.publishedAt);
-    const verified = readInstant('observation.verifiedAt', row.verifiedAt);
+    const published = isoTimeMs(row.publishedAt, 'observation.publishedAt');
+    const verified = isoTimeMs(row.verifiedAt, 'observation.verifiedAt');
     if (verified < published)
         throw new RangeError('verifiedAt cannot precede publishedAt');
     return published <= asOfMs && verified <= asOfMs;
@@ -233,16 +234,4 @@ function evidence(ids) {
     if (unique.length > 50)
         throw new RangeError('more than 50 evidence refs');
     return unique;
-}
-/**
- * @param {string} label
- * @param {string} iso
- * @returns {number}
- */
-function readInstant(label, iso) {
-    const parsed = Date.parse(iso);
-    if (!Number.isFinite(parsed) || !OFFSET.test(iso)) {
-        throw new RangeError(`${label} must be an ISO datetime with a timezone offset`);
-    }
-    return parsed;
 }

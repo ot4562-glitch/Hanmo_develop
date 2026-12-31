@@ -42,6 +42,25 @@ test('개설 집계는 동일 과목과 완전 목록만 세고 미관측을 미
  assert.equal(offeringHistory({...base,courseIdentity:'EQUIVALENCE_UNVERIFIED',observations:rows}).status,'UNKNOWN');
  assert.throws(()=>offeringHistory({...base,observations:[{...rows[0],instructor:'가상'}]}),/unsupported observation/);
 });
+test('같은 계절 세 건을 만들 때 불가능한 달력일을 집계하지 않고 실제 윤일은 허용한다',()=>{
+ const rows=[observation(2026),observation(2027),observation(2028)];
+ const target={targetTerm:'2029-1',asOf:'2028-12-29T12:00:00+09:00',courseIdentity:'RESOLVED'};
+ const valid={...rows[2],publishedAt:'2028-02-29T09:00:00+09:00',verifiedAt:'2028-03-03T00:00:00Z',
+  courseIdentity:{...rows[2].courseIdentity,checkedAt:'2028-02-29T02:00:00.123Z'}};
+ const count=observations=>offeringHistory({...target,observations});
+ assert.equal(count(rows.slice(0,2)).status,'INSUFFICIENT_DATA');
+ assert.equal(count([...rows.slice(0,2),valid]).status,'HISTORICAL_PATTERN');
+ const invalid='2028-02-30T09:00:00+09:00';
+ for(const [patch,error] of [
+  [{publishedAt:invalid},/observation\.publishedAt/],
+  [{verifiedAt:invalid},/observation\.verifiedAt/],
+  [{courseIdentity:{...valid.courseIdentity,checkedAt:invalid}},/observation\.courseIdentity\.checkedAt/],
+ ]){
+  assert.throws(()=>count([...rows.slice(0,2),{...valid,...patch}]),error);
+ }
+ assert.throws(()=>offeringHistory({...target,asOf:invalid,observations:rows}),/asOf/);
+});
+
 test('미래 검수와 충돌하는 관측은 과거 집계에서 제외한다',()=>{
  const a=observation(2025);
  const result=offeringHistory({...base,observations:[a,{...a,state:'CONFIRMED_NOT_OFFERED',sourceRef:'conflict'}, {...observation(2026),verifiedAt:'2027-01-01T00:00:00Z'}]});
