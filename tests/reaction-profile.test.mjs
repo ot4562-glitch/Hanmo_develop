@@ -1,7 +1,7 @@
 // 현행 반응속도 측정 코어의 합성 회귀 테스트(#139). 측정 규칙과 화면 문구는 바꾸지 않습니다.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {initialReactionState,reactionStep,saveProfile,profileFromSamples,readProfile,REACTION_KEY,REACTION_COUNT} from '../js/reaction-profile.mjs';
+import {initialReactionState,reactionStep,saveProfile,profileFromSamples,readProfile,deriveActionTimes,REACTION_KEY,REACTION_COUNT,DIRECT_SUBMIT_MS} from '../js/reaction-profile.mjs';
 
 /** 신호를 1000ms에 띄우고 ms 뒤에 입력한 결과를 돌려줍니다. */
 const afterSignal=(ms,extra={})=>{
@@ -60,4 +60,31 @@ test('저장 실패는 예외 없이 false이고, 저장한 프로필을 다시 
   assert.equal(saveProfile(store,profile),true);
   assert.ok(map.has(REACTION_KEY));
   assert.ok(readProfile(store,Date.parse('2026-12-27T00:01:00Z')));
+});
+
+// 리뷰(#148) 보강: 프로필 계산·읽기 검증·전략 입력 변환.
+const samples=[200,210,220,230,240,250,260,270];
+test('프로필은 중앙값·p90(선형 보간)·변동을 계산하고 8개 유효 샘플만 받는다',()=>{
+  const p=profileFromSamples([...samples].reverse(),123);
+  assert.deepEqual(p,{version:1,medianMs:235,p90Ms:263,variationMs:28,count:8,measuredAt:123});
+  for(const bad of [samples.slice(1),[...samples.slice(1),79],[...samples.slice(1),3001],[...samples.slice(1),NaN]])
+    assert.throws(()=>profileFromSamples(bad),RangeError);
+});
+test('저장된 프로필은 30일이 지나거나 미래 시각이거나 값이 맞지 않으면 읽지 않는다',()=>{
+  const at=Date.parse('2026-12-01T00:00:00Z');
+  const store=value=>({getItem:k=>k===REACTION_KEY?JSON.stringify(value):null});
+  const p=profileFromSamples(samples,at);
+  assert.ok(readProfile(store(p),at+30*86400000),'30일째는 유효');
+  assert.equal(readProfile(store(p),at+30*86400000+1),null,'30일 초과');
+  assert.equal(readProfile(store(p),at-1),null,'미래 측정 시각');
+  for(const bad of [{...p,version:2},{...p,count:7},{...p,medianMs:79},{...p,p90Ms:p.medianMs-1},{...p,variationMs:p.variationMs+1},{...p,medianMs:235.5}])
+    assert.equal(readProfile(store(bad),at+1000),null,JSON.stringify(bad));
+  assert.equal(readProfile({getItem:()=>'{깨진 JSON'},at),null);
+  assert.equal(readProfile({getItem:()=>{throw new Error('가상');}},at),null);
+});
+test('전략 입력 변환: 조작 시간 = 중앙값+직접 제출 시간(최대 3000), 변동은 40~1500ms로 제한',()=>{
+  assert.throws(()=>deriveActionTimes(null),RangeError);
+  assert.deepEqual(deriveActionTimes({medianMs:235,variationMs:28}),{startDelayMs:0,actionMs:235+DIRECT_SUBMIT_MS,jitterMs:40});
+  assert.deepEqual(deriveActionTimes({medianMs:2900,variationMs:2000}),{startDelayMs:0,actionMs:3000,jitterMs:1500});
+  assert.equal(deriveActionTimes({medianMs:300,variationMs:120.4}).jitterMs,120);
 });
