@@ -1,7 +1,7 @@
 // 보존한 질의 정규화와 문자 2그램 순위 알고리즘을 제목·허용 후보 메타데이터 검색으로 제한합니다.
 // 실제 학교 자료 연결·검수·개인별 학사 판단은 하지 않습니다.
 import {normalizeSearchText} from './search-text.mjs';
-import {rankMetadata} from './metadata-rank.mjs';
+import {prepareMetadataRanker} from './metadata-rank.mjs';
 import {academicSourceLink} from '../academic-source-link.js';
 /** @typedef {'COURSE_CODE'|'DATE'|'NUMBER'} ProtectedKind */
 /** @typedef {{kind:ProtectedKind,text:string}} ProtectedToken */
@@ -142,8 +142,9 @@ export function searchMetadata({query,kind,rows,campus,category,term,limit=20}){
   const docs=candidates.map(row=>({key:row.id,title:row.title,text:kind==='course'?row.courseId:(row.category??'')}));
   const exact=new Set(kind==='course'?candidates.filter(row=>normalizeSearchText(row.courseId)===q.normalized).map(row=>row.id):[]);
   const scores=new Map();
+  const rank=prepareMetadataRanker(docs);
   for(const variant of q.variants){
-    for(const hit of rankMetadata(variant,docs,{limit:Math.max(docs.length,1)}))
+    for(const hit of rank(variant,{limit:Math.max(docs.length,1)}))
       scores.set(hit.key,Math.max(scores.get(hit.key)??0,hit.score));
   }
   const hits=candidates.filter(row=>exact.has(row.id)||scores.has(row.id)).sort((a,b)=>

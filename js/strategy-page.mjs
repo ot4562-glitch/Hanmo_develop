@@ -19,6 +19,7 @@ if(form){
   const clock=document.getElementById('strategy-clock');
   const reaction=document.getElementById('strategy-reaction');
   let worker=null;
+  let lastRun=null;
   const initial=[
     {id:'A',name:'과목 A',rank:1,capacity:8,rivals:30},
     {id:'B',name:'과목 B',rank:2,capacity:20,rivals:50},
@@ -117,17 +118,9 @@ if(form){
     if(typeof Worker!=='function'){
       status.textContent='이 브라우저는 별도 계산 스레드를 지원하지 않아요.';return;
     }
-    try{worker=new Worker(new URL('./strategy-worker.mjs',import.meta.url),{type:'module'});}
-    catch{status.textContent='계산 스레드를 실행하지 못했어요.';return;}
-    const active=worker;busy(true);
+    const signature=JSON.stringify(input);
     clock.textContent=label;
-    status.textContent='1,000회 반복 실험 중이에요.';
-    active.addEventListener('message',event=>{
-      if(worker!==active)return;
-      const message=event.data;
-      active.terminate();worker=null;busy(false);
-      if(message.type==='error'){status.textContent=message.message;return;}
-      const r=message.result;
+    function showResult(r){
       const outcome=(wins,guaranteed=r.guaranteed,showCount=true)=>{
         if(guaranteed)return '100%';
         if(wins===0||wins===r.trials){
@@ -184,6 +177,22 @@ if(form){
       result.hidden=false;inputPanel.hidden=true;
       result.scrollTop=0;
       result.focus({preventScroll:true});
+    }
+    if(lastRun?.signature===signature){
+      showResult(lastRun.result);
+      return;
+    }
+    try{worker=new Worker(new URL('./strategy-worker.mjs',import.meta.url),{type:'module'});}
+    catch{status.textContent='계산 스레드를 실행하지 못했어요.';return;}
+    const active=worker;busy(true);
+    status.textContent='1,000회 반복 실험 중이에요.';
+    active.addEventListener('message',event=>{
+      if(worker!==active)return;
+      const message=event.data;
+      active.terminate();worker=null;busy(false);
+      if(message.type==='error'){status.textContent=message.message;return;}
+      lastRun={signature,result:message.result};
+      showResult(message.result);
     });
     active.addEventListener('error',()=>{
       if(worker!==active)return;

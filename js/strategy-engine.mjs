@@ -191,14 +191,17 @@ export function urgencyWeight({capacity,rivals}){
 }
 
 function assignCourses(courses,population,seed,trial){
-  const portfolios=Array.from({length:population},()=>[]);
-  const candidates=Array.from({length:population},(_,i)=>i);
+  const portfolios=new Array(population);
+  const candidates=new Uint16Array(population);
+  for(let i=0;i<population;i++)candidates[i]=i;
   const membershipSeed=seed^0x5f9b0163;
   for(const [index,{rivals}] of courses.entries()){
     for(let i=0;i<rivals;i++){
       const j=i+Math.floor(random01(membershipSeed,trial,index,i)*(population-i));
-      [candidates[i],candidates[j]]=[candidates[j],candidates[i]];
-      portfolios[candidates[i]].push(index);
+      const selected=candidates[j];
+      candidates[j]=candidates[i];
+      candidates[i]=selected;
+      (portfolios[selected]??=[]).push(index);
     }
   }
   return portfolios;
@@ -235,21 +238,29 @@ function createTrialAgents(s,urgency,population,trial){
   const agents=[player];
   const portfolios=assignCourses(s.courses,population,s.seed,trial);
   const timingSeed=s.seed^0x729ab44d;
+  const reactionSeed=s.seed^0x3c6ef372;
+  const preferenceSeed=s.seed^0x55b7a821;
+  const variationSeed=s.seed^0x7c81f307;
+  const tailSeed=s.seed^0x3f67a5d9;
+  const movementSeed=s.seed^0x1a9b42f3;
+  const delaySeed=s.seed^0x19b4c5d7;
+  const startSeed=s.seed^0x42cefe21;
   const groupMean=rivalGroupMeanMs(s.seed,trial);
   for(const [rival,known] of portfolios.entries()){
-    if(!known.length)continue;
+    if(!known)continue;
     let count=0;
     const draw=()=>random01(timingSeed,trial,rival,count++);
-    const personalMs=rivalReactionMs(groupMean,normal01(s.seed^0x3c6ef372,trial,rival,0));
-    const preference=index=>Math.exp(PREFERENCE_LOG_SD*normal01(s.seed^0x55b7a821,trial,rival,index));
+    const personalMs=rivalReactionMs(groupMean,normal01(reactionSeed,trial,rival,0));
+    const preference=index=>Math.exp(PREFERENCE_LOG_SD*normal01(preferenceSeed,trial,rival,index));
     const courses=rivalOrder(known,urgency,draw,preference);
-    const actions=courses.map((_,slot)=>rivalActionMs(
-      personalMs,normal01(s.seed^0x7c81f307,trial,rival,slot),
-      random01(s.seed^0x3f67a5d9,trial,rival,slot),
-      movementMs(s.seed^0x1a9b42f3,trial,rival,slot),
-    ));
-    const delays=courses.map((_,slot)=>requestWaitMs(random01(s.seed^0x19b4c5d7,trial,rival,slot)));
-    const startMs=rivalStartMs(random01(s.seed^0x42cefe21,trial,rival,0));
+    const actions=new Array(courses.length);
+    const delays=new Array(courses.length);
+    for(let slot=0;slot<courses.length;slot++){
+      actions[slot]=rivalActionMs(personalMs,normal01(variationSeed,trial,rival,slot),
+        random01(tailSeed,trial,rival,slot),movementMs(movementSeed,trial,rival,slot));
+      delays[slot]=requestWaitMs(random01(delaySeed,trial,rival,slot));
+    }
+    const startMs=rivalStartMs(random01(startSeed,trial,rival,0));
     agents.push({id:rival,startMs,actions,delays,courses});
   }
   return agents;

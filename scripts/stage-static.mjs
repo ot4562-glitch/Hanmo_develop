@@ -1,5 +1,6 @@
 import {copyFile,lstat,mkdir,readFile,rm,stat,readdir,writeFile} from 'node:fs/promises';
-import {resolve,join,dirname} from 'node:path';
+import {resolve,join,dirname,extname} from 'node:path';
+import {transform} from 'esbuild';
 import {assertDisabledPreviewConfig,assertPreviewData,assertSyntheticNetworkProbe,createSyntheticNetworkProbe,stripPreviewPhotoExifAndXmp} from './preview-data.mjs';
 import {assertStudentBundleMeta,assertStagedAssets,bundleOutputs,readPublicAssets,rootAssets,siteTarget,canonicalSiteBase} from './student-boundary.mjs';
 import {stagePcGuard} from './stage-pc-guard.mjs';
@@ -55,6 +56,7 @@ await writeFile(join(dist,'THIRD-PARTY-NOTICES.txt'),notices.join('\n\n---\n\n')
 // 새 파일은 허용 목록에 명시하기 전에는 공개 산출물에 복사되지 않는다.
 for(const path of publicAssets){
   const target=join(dist,path);
+  const extension=extname(path);
   if(path===photoPath)await writeFile(target,photo);
   else if(path==='html/pc-only.html'){
     const source=await readFile(join(root,path),'utf8');
@@ -64,6 +66,12 @@ for(const path of publicAssets){
     const anchor='<b>'+canonicalHost+'</b>';
     if(!source.includes(anchor))throw Error('PC-only source must display the canonical domain');
     await writeFile(target,source.replace(anchor,'<b>'+displayHost+'</b>'));
+  }else if(extension==='.css'||extension==='.js'||extension==='.mjs'){
+    const source=await readFile(join(root,path),'utf8');
+    // Preserve classic-script globals, module URLs, and the existing CSS cascade.
+    const {code}=await transform(source,{sourcefile:path,loader:extension==='.css'?'css':'js',
+      minifyWhitespace:true,legalComments:'inline',charset:'utf8'});
+    await writeFile(target,Buffer.byteLength(code)<Buffer.byteLength(source)?code:source);
   }else await copyFile(join(root,path),target);
 }
 await writeFile(join(dist,'data','academic-source-config.json'),JSON.stringify({schemaVersion:1,mode:'disabled'},null,2)+'\n');

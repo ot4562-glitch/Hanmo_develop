@@ -27,6 +27,6 @@ if(root){
     events:[],
     titleFormat:{year:'numeric',month:'long'},
   });
-  calendar.render();
+  // The tab renders once it is visible, including when the module first loads.
   window.addEventListener('hanmo:calendar:show',()=>calendar.render());
 }
