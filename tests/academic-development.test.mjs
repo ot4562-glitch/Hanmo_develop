@@ -98,3 +98,20 @@ test('금지 행이 하나라도 섞이면 정상 행도 결과로 내보내지 
  const courses=[{id:'C1',courseId:'SYN100',title:'가상 경제학',term:'2026-1',campus:'SEOUL',sourceUrl:'https://example.org/c1'}];
  assert.throws(()=>searchMetadata({kind:'course',query:'SYN100',rows:courses}),/source URL/);
 });
+
+test('명시적인 또는 검색은 각 주제의 관련 공지를 중복 없이 반환한다',()=>{
+ const rows=[
+  {id:'EXCHANGE',title:'가상 교환학생 파견 설명회',category:'EXCHANGE',campus:'GLOBAL'},
+  {id:'CREDIT',title:'가상 학점교류 접수 안내',category:'GRADE',campus:'SEOUL'},
+  {id:'BOTH',title:'가상 학점교류 및 교환학생 설명회',category:'GRADE',campus:'SEOUL'},
+  {id:'UNRELATED',title:'가상 도서관 운영 안내',category:'OTHER',campus:'SEOUL'},
+ ];
+ const search=(query,options={})=>searchMetadata({kind:'notice',query,rows,...options}).hits.map(({id})=>id).sort();
+ for(const query of ['학점교류 또는 교환학생','교환학생 또는\n학점교류','교환학생　또는　학점교류'])
+  assert.deepEqual(search(query),['BOTH','CREDIT','EXCHANGE']);
+ assert.deepEqual(search('학점교류 또는 교환학생',{campus:'GLOBAL'}),['EXCHANGE']);
+ assert.deepEqual(search('학점교류 교환학생'),['BOTH']);
+ assert.deepEqual(search('별자리 또는 해저지질'),[]);
+ const contaminated=[...rows,{id:'FORBIDDEN',title:'가상 잔여석 현황'}];
+ assert.throws(()=>search('학점교류 또는 교환학생',{rows:contaminated}),/Forbidden metadata content/);
+});

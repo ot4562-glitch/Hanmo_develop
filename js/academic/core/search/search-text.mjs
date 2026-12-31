@@ -81,5 +81,5 @@ export function wordMatches(w,doc){
 }
 /** 검색 구문을 분리합니다. */
 export function searchClauses(s){
-  return normalizeSearchText(s).split(/[.?!\n]+|그리고|또한/).map(x=>x.trim()).filter(Boolean);
+  return normalizeSearchText(s).split(/[.?!\n]+|그리고|또한|(?<= )또는(?= )/).map(x=>x.trim()).filter(Boolean);
 }
