@@ -26,7 +26,7 @@ export const rootAssetsFor=target=>Object.freeze([
 ]);
 export const rootAssets=rootAssetsFor(siteTarget);
 const generatedFiles = Object.freeze([
-  'THIRD-PARTY-NOTICES.txt', 'data/academic-source-config.json', 'data/network-probe.txt',
+  'THIRD-PARTY-NOTICES.txt', 'css/hanmo-shell.css', 'data/academic-source-config.json', 'data/network-probe.txt',
 ]);
 export const bundleOutputs = Object.freeze({
   'academic-calendar.js':'js/academic-calendar.js',
@@ -102,7 +102,7 @@ export async function readPublicAssets(root) {
   const listed=new Set(paths);
   for(const path of requiredPublicAssets)
     if(!listed.has(path))throw Error('Missing public student asset '+path);
-  for(const path of [...disallowedPublicAssets,...studentStyles,...Object.values(bundleOutputs)])
+  for(const path of [...disallowedPublicAssets,...studentStyles,...generatedFiles,...Object.values(bundleOutputs)])
     if(listed.has(path))throw Error('Disallowed web artifact: '+path);
   return paths;
 }
