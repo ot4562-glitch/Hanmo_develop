@@ -48,6 +48,7 @@
 .hanmo-item p{margin:7px 0;color:var(--hm-muted)}
 .hanmo-item a{font-size:13px;font-weight:750;color:var(--hm-gold)!important}
 .hanmo-status{min-height:24px;font-size:13px;color:#cadde8;line-height:1.7}
+.hanmo-status > a{color:inherit;text-decoration:underline}
 .hanmo-filter{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:18px 0}
 .hanmo-filter .hanmo-field{flex:1 1 200px}
 @media(max-width:1250px){.hanmo-topbar{flex-direction:column;align-items:center}.hanmo-topbar nav,.hanmo-topbar .hanmo-nav-inline{justify-content:center}}
