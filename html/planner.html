@@ -10,7 +10,6 @@
   <link rel="icon" type="image/png" href="../img/favicon.png">
   <link rel="stylesheet" href="../css/student-ui.css">
   <script src="../js/student-preferences.js" defer></script>
-  <script src="../js/student-entry.js" defer></script>
   <script src="../js/student-profile-bar.js" defer></script>
   <link rel="stylesheet" href="../css/hanmo-policy-footer.css">
   <script src="../js/hanmo-policy-footer.js" defer></script>
@@ -61,7 +60,7 @@
         <input id="planner-cohort" type="number" min="2010" max="2100" step="1" placeholder="예: 2024" required>
       </label>
     </div>
-    <div class="hanmo-actions"><button class="hanmo-btn" type="submit">이 브라우저에 저장</button><button class="hanmo-btn secondary" id="planner-clear" type="button">저장한 정보 지우기</button><button class="hanmo-btn" id="planner-go-notices" type="button" disabled title="자료 연결 준비 중">학사 공지 보기<span class="hm-icon hm-icon-next" aria-hidden="true"></span></button></div>
+    <div class="hanmo-actions"><button class="hanmo-btn" type="submit">이 브라우저에 저장</button><button class="hanmo-btn secondary" id="planner-clear" type="button">저장한 정보 지우기</button><a class="hanmo-btn" id="planner-go-notices" href="./academic-timeline.html">학사 공지 보기<span class="hm-icon hm-icon-next" aria-hidden="true"></span></a></div>
     <p class="hanmo-status" id="planner-message" role="status" aria-live="polite"></p>
   </form>
 </section>

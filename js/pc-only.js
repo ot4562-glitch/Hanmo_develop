@@ -12,7 +12,9 @@
   if (!blocked) return;
 
   // 안내 페이지는 이 스크립트를 불러오지 않으므로 이동이 반복되지 않습니다.
-  const root = new URL('../', document.currentScript?.src || window.location.href);
+  const script = document.currentScript;
+  const scriptUrl = new URL(script?.src || script?.dataset.hanmoSource || window.location.href, window.location.href);
+  const root = new URL('../', scriptUrl);
   const noticeUrl = new URL('html/pc-only.html', root).href;
 
   // 메인은 이동하지 않고 같은 안내 페이지를 화면 전체에 덮어 보여줍니다.

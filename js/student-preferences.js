@@ -25,6 +25,10 @@
  function announce(){
    window.dispatchEvent(new Event('hanmo:profile-changed'));
  }
+ function resetFields(){
+   form.reset();
+   syncSecond();
+ }
  try{
    const raw=localStorage.getItem(key);
    if(raw&&raw.length<4096){
@@ -58,7 +62,7 @@
    const optional=selected==='NONE'?'':second.value.trim();
    if(!majorName||!Number.isSafeInteger(year)||year<2010||year>maxCohort||
      (selected!=='NONE'&&!optional)){
-     message.textContent='캠퍼스·전공·학번 및 선택한 부전공/이중전공명을 확인해 주세요.';
+     message.textContent='캠퍼스·전공·입학년도 및 선택한 부전공/이중전공명을 확인해 주세요.';
      return;
    }
    const data={
@@ -75,11 +79,33 @@
    }catch{message.textContent='이 브라우저에 저장할 수 없어요. 다른 메뉴는 그대로 이용할 수 있어요.';}
  });
  clear.addEventListener('click',()=>{
-   try{localStorage.removeItem(key);}catch{/* 브라우저 저장이 거부되더라도 화면 초기화는 유지한다. */}
-   form.reset();
-   second.value='';
-   syncSecond();
+   try{localStorage.removeItem(key);}
+   catch{
+     let stored;
+     try{stored=localStorage.getItem(key);}
+     catch{
+       resetFields();
+       message.textContent='저장소를 확인할 수 없어 화면의 입력만 지웠어요. 저장된 값은 브라우저의 사이트 데이터 설정에서 확인해 주세요.';
+       return;
+     }
+     if(stored!==null){
+       message.textContent='저장된 내정보를 지우지 못했어요. 브라우저의 사이트 데이터 설정에서 직접 삭제해 주세요.';
+       return;
+     }
+     resetFields();
+     message.textContent='저장된 내정보가 없어 화면의 입력만 지웠어요.';
+     return;
+   }
+   resetFields();
    message.textContent='저장된 내정보를 지웠어요.';
    announce();
+ });
+ window.addEventListener('storage',event=>{
+   if(event.key!==key||event.newValue!==null)return;
+   try{
+     if(event.storageArea!==localStorage||localStorage.getItem(key)!==null)return;
+   }catch{return;}
+   resetFields();
+   message.textContent='다른 탭에서 내정보가 삭제되어 이 화면의 입력도 지웠어요.';
  });
 })();

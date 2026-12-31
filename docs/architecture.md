@@ -24,3 +24,5 @@ Node.js 22에서 `npm ci`, `npm run build`, `npm run serve`를 실행합니다. 
 ## 자료 이용
 
 `data/academic-source-config.json`은 `mode: disabled`입니다. 학교 공식 자료 자동 수집 및 실제 DB 연결은 운영하지 않습니다. [공개 학사자료 운영 방침](public-data-operating-decision.md)과 [정보처 서면 안내](sources/2026-11-23-hufs-information-office-reply.txt)의 제한 및 철회 조건을 지킵니다. 실제 학교 자료를 사용하기 전 필요한 권리 확인과 검수는 별도로 수행합니다.
+
+첫 공개 후보는 검수된 공지 최소 메타데이터입니다. 발행 시 복원 대상과 별도로 관리하는 최신 검수 매니페스트와 철회 기록을 대조해야 합니다. [검수 빌더·공개판·학생 화면 연동 기준](academic-development.md#4-검수-빌더와-공개판-연동)
