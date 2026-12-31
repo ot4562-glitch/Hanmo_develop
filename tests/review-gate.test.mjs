@@ -5,6 +5,7 @@ import {assertLedgerUpdate,assertPublishable,assertPublishableFromSource,buildRe
   from '../js/academic/core/public-data/review-gate.mjs';
 import {assertPublicSnapshot,metadataRowSha256} from '../js/academic/core/public-data/public-snapshot.mjs';
 import {searchMetadata} from '../js/academic/core/search/metadata-search.mjs';
+import {searchReviewedNotices} from '../js/academic/core/public-data/reviewed-notice-reader.mjs';
 
 // #42 발행 관문. 공지·검수·권리 기록과 주소는 모두 가상 자료입니다. 행은 이슈에 공유한 합성 예시와 같습니다.
 const AS_OF='2026-12-27T12:00:00+09:00';
@@ -226,6 +227,29 @@ test('원장을 새로 읽어 대조하며 읽기 실패·빈 응답·잘못된 
  // 처음 통과한 뒤 철회되면 다음 발행은 새로 읽은 원장으로 막힌다.
  withdraw(f.ledger,rows[1]);
  await assert.rejects(publish(async()=>JSON.stringify(f.ledger)),/WITHDRAWN/);
+});
+test('최신 원장의 철회가 이전 공개판 복원을 막고 새 판본의 화면 DTO에도 유지된다',async()=>{
+ const old=fixture(),oldSnapshot=buildReviewedSnapshot(old);
+ const candidate=fixture([rows[0]]);
+ candidate.manifest.snapshotId='SYN-SNAP-2';
+ const latest={...structuredClone(old.ledger),revision:old.ledger.revision+1,
+  currentSnapshotId:candidate.manifest.snapshotId,currentManifestSha256:reviewManifestSha256(candidate.manifest)};
+ withdraw(latest,rows[1]);
+ assert.equal(assertLedgerUpdate(old.ledger,latest),true);
+ const nextSnapshot=buildReviewedSnapshot({...candidate,ledger:latest});
+ let current=old.ledger;
+ const readLedger=async()=>JSON.stringify(current);
+ const search=async(snapshot,manifest,query)=>{
+  await assertPublishableFromSource({snapshot,manifest,asOf:AS_OF,readLedger});
+  return searchReviewedNotices({snapshot,reviewManifest:manifest,withdrawals:current.withdrawals,asOf:AS_OF,query});
+ };
+ assert.equal((await search(oldSnapshot,old.manifest,'휴학')).hits[0]?.id,rows[1].id);
+ current=latest;
+ await assert.rejects(search(oldSnapshot,old.manifest,'휴학'),/SNAPSHOT_NOT_CURRENT/);
+ assert.deepEqual((await search(nextSnapshot,candidate.manifest,'휴학')).hits,[]);
+ assert.deepEqual((await search(nextSnapshot,candidate.manifest,'수강신청')).hits,[
+  {id:rows[0].id,title:rows[0].title,publishedDate:rows[0].publishedDate,sourceUrl:rows[0].sourceUrl,type:'COURSE'}
+ ]);
 });
 test('오류 메시지에 입력값을 넣지 않는다',()=>{
  const secret='가상비밀값123';
