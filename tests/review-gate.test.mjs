@@ -161,7 +161,7 @@ test('원장은 다음 개정으로만 바뀌고 검수·철회 기록과 막은
  assert.throws(()=>assertLedgerUpdate(previous,previous),/REVISION_NOT_NEXT/);
  assert.throws(()=>assertLedgerUpdate(undefined,previous),/UNAVAILABLE/);
  assert.throws(()=>assertLedgerUpdate(previous,next(v=>{v.currentManifestSha256='0'.repeat(64);})),/SNAPSHOT_ID_REUSED/);
- assert.equal(assertLedgerUpdate(previous,next(v=>{v.currentSnapshotId='SYN-SNAP-2';v.currentManifestSha256='0'.repeat(64);})),true);
+ assert.equal(assertLedgerUpdate(previous,next(v=>{v.retiredSnapshotIds=[v.currentSnapshotId];v.currentSnapshotId='SYN-SNAP-2';v.currentManifestSha256='0'.repeat(64);})),true);
  const blocked=next(v=>{v.rights[0].status='blocked';}),reopened=structuredClone(blocked);
  reopened.revision++;reopened.rights[0].status='allowed_candidate';
  assert.throws(()=>assertLedgerUpdate(blocked,reopened),/REOPENED/);
@@ -233,7 +233,7 @@ test('최신 원장의 철회가 이전 공개판 복원을 막고 새 판본의
  const candidate=fixture([rows[0]]);
  candidate.manifest.snapshotId='SYN-SNAP-2';
  const latest={...structuredClone(old.ledger),revision:old.ledger.revision+1,
-  currentSnapshotId:candidate.manifest.snapshotId,currentManifestSha256:reviewManifestSha256(candidate.manifest)};
+  retiredSnapshotIds:[old.manifest.snapshotId],currentSnapshotId:candidate.manifest.snapshotId,currentManifestSha256:reviewManifestSha256(candidate.manifest)};
  withdraw(latest,rows[1]);
  assert.equal(assertLedgerUpdate(old.ledger,latest),true);
  const nextSnapshot=buildReviewedSnapshot({...candidate,ledger:latest});
@@ -250,6 +250,25 @@ test('최신 원장의 철회가 이전 공개판 복원을 막고 새 판본의
  assert.deepEqual((await search(nextSnapshot,candidate.manifest,'수강신청')).hits,[
   {id:rows[0].id,title:rows[0].title,publishedDate:rows[0].publishedDate,sourceUrl:rows[0].sourceUrl,type:'COURSE'}
  ]);
+});
+test('긴급 OFF 이후에는 같은 매니페스트로 폐기된 판본을 다시 활성화할 수 없다',()=>{
+ const old=fixture();
+ const off={...old.ledger,revision:2,currentSnapshotId:null,currentManifestSha256:null};
+ assert.throws(()=>assertLedgerUpdate(old.ledger,off),/RETIRED_HISTORY/);
+ off.retiredSnapshotIds=[old.manifest.snapshotId];
+ assert.equal(assertLedgerUpdate(old.ledger,off),true);
+ const replay={...off,revision:3,currentSnapshotId:old.manifest.snapshotId,
+  currentManifestSha256:old.ledger.currentManifestSha256};
+ assert.throws(()=>assertLedgerUpdate(off,replay),/SNAPSHOT_RETIRED/);
+ assert.throws(()=>assertLedgerUpdate(off,{...replay,retiredSnapshotIds:[]}),/RETIRED_HISTORY/);
+ const fresh=fixture();
+ fresh.manifest.snapshotId='SYN-SNAP-NEW';
+ const next={...off,revision:3,currentSnapshotId:fresh.manifest.snapshotId,
+  currentManifestSha256:reviewManifestSha256(fresh.manifest)};
+ assert.equal(assertLedgerUpdate(off,next),true);
+ assert.equal(buildReviewedSnapshot({...fresh,ledger:next}).count,2);
+ assert.throws(()=>assertPublishable({snapshot:buildReviewedSnapshot(old),manifest:old.manifest,ledger:replay,asOf:AS_OF}),
+  /SNAPSHOT_RETIRED/);
 });
 test('오류 메시지에 입력값을 넣지 않는다',()=>{
  const secret='가상비밀값123';
