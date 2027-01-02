@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "skipLibCheck": true
+  },
+  "files": [
+    "js/academic/core/academic-source-link.js",
+    "js/academic/core/campus-assist/content-hash.js",
+    "js/academic/core/campus-assist/notice-topics.js",
+    "js/academic/core/iso-time.mjs",
+    "js/academic/core/search/metadata-rank.mjs",
+    "js/academic/core/search/search-text.mjs",
+    "js/reaction-profile.mjs"
+  ]
+}
