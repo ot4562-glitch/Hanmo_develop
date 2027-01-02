@@ -6,7 +6,7 @@
  const query=document.getElementById('notice-query');
  const type=document.getElementById('notice-type');
  const count=document.getElementById('notice-count');
- const status=document.getElementById('notice-status');
+ const status=document.getElementById('notice-status-text');
  const retry=document.getElementById('notice-retry');
  const adapter=window.HanmoAcademicData;
  const prev=document.getElementById('notice-prev');
@@ -29,10 +29,10 @@
  }
  const messages={
    LOADING:'공지 자료를 확인하고 있어요.',
-   NOT_CONNECTED:'공지 자료 연결 전이에요. 학교 원문에서 확인해 주세요.',
+   NOT_CONNECTED:'공지 자료 연결 전이에요.',
    EMPTY:'현재 표시할 공지 자료가 없어요.',
    OFFLINE:'자료 연결에 실패했어요. 연결 상태를 확인한 뒤 다시 시도해 주세요.',
-   INVALID:'자료 검증에 실패해 표시를 중단했어요. 학교 원문을 확인해 주세요.'
+   INVALID:'자료 검증에 실패해 표시를 중단했어요.'
  };
  const node=(tag,message,cls)=>{
    const el=document.createElement(tag);el.textContent=message;

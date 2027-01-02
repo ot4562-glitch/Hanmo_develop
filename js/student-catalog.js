@@ -5,7 +5,7 @@
  if(!query)return;
  const campus=document.getElementById('catalog-campus');
  const results=document.getElementById('catalog-results');
- const status=document.getElementById('catalog-status');
+ const status=document.getElementById('catalog-status-text');
  const retry=document.getElementById('catalog-retry');
  const term=document.getElementById('catalog-target-term');
  const outlook=document.getElementById('catalog-outlook-notice');
@@ -13,10 +13,10 @@
  let offerings=[],state='LOADING',meta=null,loading=false;
  const messages={
    LOADING:'강의 자료를 확인하고 있어요.',
-   NOT_CONNECTED:'강의 자료 연결 전이에요. 학교 원문에서 확인해 주세요.',
+   NOT_CONNECTED:'강의 자료 연결 전이에요.',
    EMPTY:'현재 표시할 강의 자료가 없어요.',
    OFFLINE:'자료 연결에 실패했어요. 연결 상태를 확인한 뒤 다시 시도해 주세요.',
-   INVALID:'자료 검증에 실패해 표시를 중단했어요. 학교 원문을 확인해 주세요.'
+   INVALID:'자료 검증에 실패해 표시를 중단했어요.'
  };
  const text=(tag,message,cls)=>{
    const el=document.createElement(tag);el.textContent=message;
