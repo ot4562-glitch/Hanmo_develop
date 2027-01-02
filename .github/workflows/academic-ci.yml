@@ -15,6 +15,11 @@ on:
       - 'robots.txt'
       - 'CNAME'
       - 'js/**'
+      - 'jsconfig.json'
+      - '**.ts'
+      - '**.tsx'
+      - '**.mts'
+      - '**.cts'
       - 'html/**'
       - 'css/**'
       - 'img/**'
@@ -49,6 +54,14 @@ jobs:
         with:
           node-version-file: '.nvmrc'
           cache: npm
+      - name: Enforce JavaScript source and check the JSDoc baseline
+        run: |
+          tracked_typescript="$(git ls-files -- '*.ts' '*.tsx' '*.mts' '*.cts')"
+          if [[ -n "$tracked_typescript" ]]; then
+            printf 'Tracked TypeScript files:\n%s\n' "$tracked_typescript"
+            exit 1
+          fi
+          npm exec --yes --package=typescript@5.9.3 -- tsc --project jsconfig.json
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run test:academic
       - run: npm run build
