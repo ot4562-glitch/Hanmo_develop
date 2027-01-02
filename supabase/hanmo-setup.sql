@@ -233,6 +233,13 @@ CREATE TRIGGER hanmo_review_approval_append_only
   BEFORE UPDATE OR DELETE ON hanmo_private.review_approvals
   FOR EACH ROW EXECUTE FUNCTION hanmo_private.guard_review_record();
 
+CREATE TRIGGER hanmo_source_review_no_truncate
+  BEFORE TRUNCATE ON hanmo_private.source_reviews
+  FOR EACH STATEMENT EXECUTE FUNCTION hanmo_private.guard_review_record();
+CREATE TRIGGER hanmo_review_approval_no_truncate
+  BEFORE TRUNCATE ON hanmo_private.review_approvals
+  FOR EACH STATEMENT EXECUTE FUNCTION hanmo_private.guard_review_record();
+
 CREATE TABLE hanmo_private.release_audit (
   audit_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   snapshot_id text NOT NULL,

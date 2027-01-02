@@ -2,6 +2,19 @@
 -- 초기 설치의 실제 SQL 실행, 철회 불변성, 출처 링크 잠금, 권한 보안 회귀를 검증합니다.
 BEGIN;
 
+-- 설치된 두 검수 이력 보호 트리거가 문장 수준에서 활성화되는지 확인합니다.
+DO $check$
+BEGIN
+  IF (SELECT count(DISTINCT tgrelid)
+      FROM pg_catalog.pg_trigger
+      WHERE tgrelid IN ('hanmo_private.source_reviews'::regclass, 'hanmo_private.review_approvals'::regclass)
+        AND tgfoid = 'hanmo_private.guard_review_record()'::regprocedure
+        AND tgenabled = 'O'
+        AND pg_catalog.pg_get_triggerdef(oid) LIKE '% BEFORE TRUNCATE ON % FOR EACH STATEMENT %') <> 2 THEN
+    RAISE EXCEPTION 'TEST FAILURE: review history TRUNCATE guards are unavailable';
+  END IF;
+END $check$;
+
 INSERT INTO hanmo_private.data_sources
   (source_id, source_url, rights_status, rights_checked_at)
 VALUES
