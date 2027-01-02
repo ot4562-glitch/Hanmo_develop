@@ -54,6 +54,8 @@ jobs:
       - run: npm run build
       - name: Test the local preview against restored data
         run: node --test tests/serve-static.test.mjs
+      - name: Test strategy first-course comparisons
+        run: node --test tests/strategy-first-course.test.mjs
       - name: Validate original domain and isolate fork preview
         run: |
           test "$(cat CNAME)" = tofuhanmo.com

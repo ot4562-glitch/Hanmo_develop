@@ -320,6 +320,15 @@ export function bestOrder(weights,probability){
   }
   return order.reverse();
 }
+/** 첫 과목을 고정한 뒤 나머지 위치의 가중 점수를 최대화합니다. */
+export function bestOrdersByFirst(weights,probability){
+  const indices=weights.map((_,index)=>index);
+  return indices.map(first=>{
+    const remaining=indices.filter(index=>index!==first);
+    const suffix=bestOrder(remaining.map(index=>weights[index]),remaining.map(index=>probability[index].slice(1)));
+    return [first,...suffix.map(index=>remaining[index])];
+  });
+}
 /**
  * 반복 실험에서 얻은 비율의 95% Wilson 구간입니다. 유한 반복 수로 생긴 표본 오차만 나타내며,
  * 경쟁자 수·도착 시각 같은 합성 가정이 틀렸을 때의 오차(모형 불확실성)는 포함하지 않습니다.
@@ -337,7 +346,7 @@ export function wilsonInterval(successes,trials){
   return [successes===0?0:Math.max(0,center-half),successes===trials?1:Math.min(1,center+half)];
 }
 /** 같은 경쟁자가 여러 과목을 신청하는 선착순 경쟁을 회차별로 계산합니다. */
-export function simulate(raw){
+export function simulate(raw,{compareFirstCourses=false}={}){
   validateScenario(raw);
   const s={...raw,courses:[...raw.courses].sort((a,b)=>a.id<b.id?-1:1)};
   const n=s.courses.length;
@@ -361,6 +370,10 @@ export function simulate(raw){
   const probability=success.map(row=>Array.from(row,v=>v/s.trials));
   const weights=s.courses.map(c=>n-c.rank+1);
   const order=bestOrder(weights,probability);
+  const comparisons=compareFirstCourses?bestOrdersByFirst(weights,probability).map(indices=>({
+    indices:indices[0]===order[0]?order:indices,
+    wins:0,successfulCourses:0,
+  })):null;
   const sum=weights.reduce((a,b)=>a+b,0);
   const meanScore=order.reduce((score,j,slot)=>score+weights[j]*probability[j][slot],0)*100/sum;
   // 순서 선택과 평가 표본은 분리합니다. 평가에서 같은 회차·참가자 ID의 시간 난수는 모든 후보군에서 같으므로 재사용합니다.
@@ -393,6 +406,13 @@ export function simulate(raw){
         }
         if(won===n)total.wins++;
         if(captureTiming){
+          if(comparisons)for(const comparison of comparisons){
+            let successful=0;
+            for(let slot=0;slot<n;slot++)
+              if(sample.times[slot]<sample.closing[comparison.indices[slot]])successful++;
+            comparison.successfulCourses+=successful;
+            if(successful===n)comparison.wins++;
+          }
           for(let slot=0;slot<n;slot++)baselineTiming.submissionTimes[slot]+=sample.times[slot];
           baselineTiming.totalWaitMs+=sample.totalWaitMs;
           baselineTiming.queueWaitMs+=sample.queueWaitMs;
@@ -435,5 +455,10 @@ export function simulate(raw){
     serverServiceMs:SERVER_SERVICE_MS,
     guaranteed,
     model:'SYNTHETIC_ONLY',
+    ...(comparisons?{firstCourseComparisons:comparisons.map(({indices,wins,successfulCourses})=>({
+      order:indices.map(index=>s.courses[index].name),
+      recommended:indices[0]===order[0],
+      allWins:wins,expectedCourses:successfulCourses/s.trials,
+    }))}:{}),
   };
 }

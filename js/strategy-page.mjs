@@ -11,12 +11,9 @@ if(form){
   const result=document.getElementById('strategy-result');
   const inputPanel=document.getElementById('strategy-input');
   const orderList=document.getElementById('strategy-order');
-  const waitSummary=document.getElementById('strategy-wait-summary');
-  const assumptions=document.getElementById('strategy-assumptions');
-  const formulas=document.getElementById('strategy-formulas');
-  const formulaValues=document.getElementById('strategy-formula-values');
+  const comparisons=document.getElementById('strategy-first-comparisons');
+  const method=document.getElementById('strategy-method');
   const redo=document.getElementById('strategy-back');
-  const clock=document.getElementById('strategy-clock');
   const reaction=document.getElementById('strategy-reaction');
   let worker=null;
   let lastRun=null;
@@ -84,8 +81,6 @@ if(form){
     for(const button of body.querySelectorAll('button'))button.disabled=active||body.rows.length<=2;
   }
   renderRows(initial);
-  const displayed=automaticSeed();
-  clock.textContent=displayed.label;
   refreshProfile();
   window.addEventListener('storage',event=>{
     if(event.key===REACTION_KEY||event.key===null)refreshProfile();
@@ -111,7 +106,7 @@ if(form){
   });
   form.addEventListener('submit',event=>{
     event.preventDefault();if(worker)return;
-    const {seed,label}=automaticSeed();
+    const {seed}=automaticSeed();
     let input;
     try{input=scenario(seed);}
     catch(error){status.textContent=error instanceof Error?error.message:'입력값을 확인하세요.';return;}
@@ -119,7 +114,6 @@ if(form){
       status.textContent='이 브라우저는 별도 계산 스레드를 지원하지 않아요.';return;
     }
     const signature=JSON.stringify(input);
-    clock.textContent=label;
     function showResult(r){
       const outcome=(wins,guaranteed=r.guaranteed,showCount=true)=>{
         if(guaranteed)return '100%';
@@ -131,7 +125,6 @@ if(form){
       };
       /** @param {number} x 0~1 비율 */
       const pct=x=>(100*x).toFixed(1)+'%';
-      // 기존 엔진의 추천 순서·관측 횟수·표본 오차를 서로 다른 표시 영역에 배치합니다.
       const set=(id,value)=>{document.getElementById(id).textContent=value;};
       orderList.replaceChildren(...r.order.map((name,slot)=>{
         const item=document.createElement('li');
@@ -140,9 +133,7 @@ if(form){
         const rate=document.createElement('span');rate.className='strategy-course-rate';
         const wins=Math.round(r.courseSuccess[slot]*r.trials);
         rate.textContent=outcome(wins,r.courseGuaranteed[slot],false);
-        const [low,high]=r.uncertainty.courseAssumptionRange[slot];
-        rate.title=outcome(wins,r.courseGuaranteed[slot])+' · 가정별 '+pct(low)+'~'+pct(high)+
-          ' · 평균 처리 시각 '+(r.timing.meanSubmissionMs[slot]/1000).toFixed(1)+'초';
+        rate.title=outcome(wins,r.courseGuaranteed[slot]);
         const bar=document.createElement('div');bar.className='strategy-course-track';bar.setAttribute('aria-hidden','true');
         const fill=document.createElement('span');
         // 추천 순서와 관측 성공률을 같은 카드에서 확인합니다.
@@ -153,27 +144,24 @@ if(form){
         return item;
       }));
       set('strategy-overall-value',outcome(r.allWins));
-      set('strategy-sampling',r.guaranteed?'모든 과목의 정원이 경쟁자보다 많음':
-        '반복 실험 오차 95% 범위 '+pct(r.uncertainty.allWins[0])+'~'+pct(r.uncertainty.allWins[1]));
       set('strategy-expected-value',r.expectedCourses.toFixed(2)+' / '+r.order.length+'개');
       set('strategy-completion-value',(r.timing.meanCompletionMs/1000).toFixed(1)+'초');
-      set('strategy-wait-value',(r.timing.meanWaitMs/1000).toFixed(1)+'초');
-      set('strategy-queue-value','혼잡 대기 '+(r.timing.meanQueueWaitMs/1000).toFixed(1)+'초 포함');
-      set('strategy-low-overlap',outcome(r.sensitivity.lessOverlap));
-      set('strategy-baseline-value',outcome(r.allWins));
-      set('strategy-high-overlap',outcome(r.sensitivity.moreOverlap));
-      set('strategy-synchronized',outcome(r.sensitivity.synchronized));
-      set('strategy-stable-wait',outcome(r.sensitivity.stableWait));
-      set('strategy-assumption-range','경쟁 가정별 관측 범위 '+pct(r.uncertainty.assumptionRange.min)+'~'+pct(r.uncertainty.assumptionRange.max));
-      set('strategy-run-info','조건별 독립 평가 '+r.trials.toLocaleString('ko-KR')+'회 · 실험 시드 '+r.seed+' · 실제 수강신청 예측 아님');
-      waitSummary.textContent='평균 누적 대기시간 '+(r.timing.meanWaitMs/1000).toFixed(1)+
-        '초 (혼잡 대기 '+(r.timing.meanQueueWaitMs/1000).toFixed(1)+
-        '초 포함) · 전체 신청 시도 평균 소요시간 '+(r.timing.meanCompletionMs/1000).toFixed(1)+'초';
-      // 현재 실행에 사용된 값을 표시하며 재실험 결과는 항상 접힌 상태에서 시작합니다.
-      formulaValues.textContent='N = '+input.courses.length+' · M = '+r.trials+' · a = '+input.actionMs+
-        'ms · σ = '+input.jitterMs+'ms · t₀ = '+input.startDelayMs+'ms · τ_min = '+r.serverServiceMs+'ms · 실험 시드 '+r.seed;
-      formulas.open=false;
-      assumptions.open=false;
+      comparisons.replaceChildren(...r.firstCourseComparisons.map(row=>{
+        const tr=document.createElement('tr');
+        if(row.recommended)tr.className='strategy-baseline';
+        const first=document.createElement('th');
+        first.scope='row';
+        first.textContent=row.order[0]+(row.recommended?' (추천)':'');
+        const sequence=document.createElement('td');
+        sequence.textContent=row.order.join(' → ');
+        const allSuccess=document.createElement('td');
+        allSuccess.textContent=outcome(row.allWins);
+        const average=document.createElement('td');
+        average.textContent=row.expectedCourses.toFixed(2)+'개';
+        tr.append(first,sequence,allSuccess,average);
+        return tr;
+      }));
+      method.open=false;
       result.hidden=false;inputPanel.hidden=true;
       result.scrollTop=0;
       result.focus({preventScroll:true});
