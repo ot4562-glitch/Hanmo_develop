@@ -17,7 +17,7 @@ import {canonicalJson,sha256Hex} from '../campus-assist/content-hash.js';
 /** @typedef {{id:string,scopePolicyVersion:string,sourceKind:string,officialConfirmed:boolean,scope:string,status:string}} RightsRecord */
 /** @typedef {{id:string,entryId:string,sha256:string,preparedBy:string,reviewedBy:string,reviewedAt:string,decision:string}} ReviewRecord */
 /** @typedef {{entryId:string,sourceUrl:string,reason:string,withdrawnAt:string}} Withdrawal */
-/** @typedef {{schemaVersion:1,synthetic:true,revision:number,policy:{current:string,allowedNoticeFields:string[]},currentSnapshotId:string|null,currentManifestSha256:string|null,rights:RightsRecord[],reviews:ReviewRecord[],withdrawals:Withdrawal[]}} ReviewLedger */
+/** @typedef {{schemaVersion:1,synthetic:true,revision:number,policy:{current:string,allowedNoticeFields:string[]},currentSnapshotId:string|null,currentManifestSha256:string|null,retiredSnapshotIds?:string[],rights:RightsRecord[],reviews:ReviewRecord[],withdrawals:Withdrawal[]}} ReviewLedger */
 
 /** 공지 최소 메타데이터의 전체 필드. 정책이 바뀌어도 원장만으로 이 목록을 넓힐 수 없습니다. */
 export const NOTICE_FIELDS=Object.freeze(['id','title','publishedDate','category','campus','sourceUrl']);
@@ -34,11 +34,11 @@ function need(ok,rule){
   if(!ok)throw new RangeError('Review gate rejected: '+rule);
 }
 /** 필수 키가 모두 있고 알 수 없는 키가 없는 객체인지 확인합니다.
- * @param {unknown} raw @param {string[]} keys @param {string} at @returns {Record<string,any>} */
-function record(raw,keys,at){
+ * @param {unknown} raw @param {string[]} keys @param {string} at @param {string[]} [optional] @returns {Record<string,any>} */
+function record(raw,keys,at,optional=[]){
   need(!!raw&&typeof raw==='object'&&!Array.isArray(raw),at+' NOT_OBJECT');
   const value=/** @type {Record<string,any>} */(raw);
-  need(Object.keys(value).every(k=>keys.includes(k)),at+' UNKNOWN_KEY');
+  need(Object.keys(value).every(k=>keys.includes(k)||optional.includes(k)),at+' UNKNOWN_KEY');
   need(keys.every(k=>Object.hasOwn(value,k)),at+' MISSING_KEY');
   return value;
 }
@@ -115,7 +115,7 @@ export function reviewManifestSha256(raw){
 /** 검수 원장의 형식을 검사합니다. 원장이 없으면 거부합니다. @param {unknown} raw @returns {ReviewLedger} */
 export function checkReviewLedger(raw){
   need(raw!==undefined&&raw!==null,'ledger UNAVAILABLE');
-  const l=record(raw,['schemaVersion','synthetic','revision','policy','currentSnapshotId','currentManifestSha256','rights','reviews','withdrawals'],'ledger');
+  const l=record(raw,['schemaVersion','synthetic','revision','policy','currentSnapshotId','currentManifestSha256','rights','reviews','withdrawals'],'ledger',['retiredSnapshotIds']);
   need(l.schemaVersion===1,'ledger SCHEMA_VERSION');
   need(l.synthetic===true,'ledger REAL_DATA_DISABLED');
   need(Number.isSafeInteger(l.revision)&&l.revision>=1,'ledger REVISION');
@@ -125,6 +125,12 @@ export function checkReviewLedger(raw){
   need((l.currentSnapshotId===null)===(l.currentManifestSha256===null),'ledger CURRENT_INCOMPLETE');
   if(l.currentSnapshotId!==null){
     id(l.currentSnapshotId,'ledger.currentSnapshotId');sha(l.currentManifestSha256,'ledger.currentManifestSha256');
+  }
+  if(Object.hasOwn(l,'retiredSnapshotIds')){
+    const retired=list(l.retiredSnapshotIds,'ledger.retiredSnapshotIds');
+    retired.forEach(value=>id(value,'ledger.retiredSnapshotIds'));
+    unique(retired,'ledger.retiredSnapshotIds');
+    need(!retired.includes(l.currentSnapshotId),'ledger SNAPSHOT_RETIRED');
   }
   for(const [i,raw] of list(l.rights,'ledger.rights').entries()){
     const at='ledger.rights['+i+']';
@@ -164,6 +170,11 @@ export function assertLedgerUpdate(previousRaw,nextRaw){
   need(next.revision===previous.revision+1,'ledger REVISION_NOT_NEXT');
   // 내용이 바뀐 매니페스트는 새 판본 ID로 승인합니다.
   need(next.currentSnapshotId!==previous.currentSnapshotId||next.currentManifestSha256===previous.currentManifestSha256,'ledger SNAPSHOT_ID_REUSED');
+  // OFF나 신판으로 전환하면 이전 공개판을 폐기 이력에 남깁니다.
+  const retired=[...(previous.retiredSnapshotIds??[])];
+  if(previous.currentSnapshotId!==null&&previous.currentSnapshotId!==next.currentSnapshotId)
+    retired.push(previous.currentSnapshotId);
+  need(canonicalJson(next.retiredSnapshotIds??[])===canonicalJson(retired),'ledger RETIRED_HISTORY');
   for(const key of /** @type {const} */(['reviews','withdrawals']))
     need(canonicalJson(next[key].slice(0,previous[key].length))===canonicalJson(previous[key]),'ledger.'+key+' HISTORY_CHANGED');
   for(const old of previous.rights){
